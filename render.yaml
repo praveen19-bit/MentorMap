@@ -6,7 +6,8 @@ service:
 pythonVersion: "3.12"
 
 build:
-  # Python will install dependencies from requirements.txt automatically
+  commands:
+    - pip install -r backend/requirements.txt
 
 start:
   python: "backend/app/main.py"
