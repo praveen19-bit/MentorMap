@@ -1,11 +1,10 @@
-"""FastAPI application entrypoint."""
+"""FastAPI application entrypoint for MDCP."""
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .api import analytics, auth, contacts, conversations, media, messages, settings as settings_api, tags, webhook
@@ -33,7 +32,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
-    description="WhatsApp CRM - manage cold DM conversations via the Meta WhatsApp Cloud API",
+    description="Mobile Development Coordination Portal - web app for students, mentors, department heads and admin",
     lifespan=lifespan,
 )
 
