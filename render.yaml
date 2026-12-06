@@ -7,13 +7,12 @@ pythonVersion: "3.12"
 
 build:
   # Python will install dependencies from requirements.txt automatically
-  # If custom build needed, add commands here
 
 start:
   python: "backend/app/main.py"
 
 env:
-  # These will be set in Render dashboard
+  # Environment variables set in Render dashboard
   # DATABASE_URL: postgresql://...
   # SECRET_KEY: your-secret-key
   # ENVIRONMENT: production
