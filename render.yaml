@@ -6,8 +6,10 @@ service:
 pythonVersion: "3.12"
 
 build:
+  # Copy requirements.txt to root for Poetry/pip, then install
   commands:
-    - pip install -r backend/requirements.txt
+    - cp backend/requirements.txt .
+    - pip install -r requirements.txt
 
 start:
   python: "backend/app/main.py"
