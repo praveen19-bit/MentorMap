@@ -4,7 +4,7 @@
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    app_name: str = Field(default="MDCP", description="Application name")
+    app_name: str = Field(default="MentorMap", description="Application name")
     environment: str = Field(default="development", description="Environment: development, staging, production")
     database_url: str = Field(..., description="PostgreSQL connection URL")
     secret_key: str = Field(..., description="Secret key for JWT signing")

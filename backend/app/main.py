@@ -1,4 +1,4 @@
-"""FastAPI application entrypoint for MDCP."""
+"""FastAPI application entrypoint for MentorMap."""
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path

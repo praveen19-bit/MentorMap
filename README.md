@@ -1,7 +1,7 @@
-# MDCP - Mobile Development Coordination Portal
+# MentorMap - Mobile Development Coordination Portal
 
 ## Overview
-Mobile Development Coordination Portal (MDCP): one web app for 1,000+ students in about 250 teams of four, with mentors, department heads and an admin/coordinator. Source of truth: `docs/PRD.pdf`. UI reference: `docs/design/mdcp-ui.html` (a clickable prototype with fake data).
+MentorMap (MDCP): one web app for 1,000+ students in about 250 teams of four, with mentors, department heads and an admin/coordinator. Source of truth: `docs/PRD.pdf`. UI reference: `docs/design/mdcp-ui.html` (a clickable prototype with fake data).
 
 Core principle from the PRD: every workflow persists through authenticated backend APIs, permissions are enforced on the server, and important changes leave a visible history.
 
@@ -27,7 +27,7 @@ Core principle from the PRD: every workflow persists through authenticated backe
 
 ### 1. Clone and setup
 ```bash
-git clone https://github.com/yourorg/mdcp.git
+git clone https://github.com/praveen19-bit/MentorMap.git
 cd mdcp
 ```
 
@@ -84,10 +84,10 @@ npm run dev
 The app will be available at `http://localhost:5173` and the API at `http://localhost:8000/api/v1`.
 
 ### 7. Access accounts
-- **Admin**: admin@mdcp.edu / admin123
-- **Department Head**: depthead.cs@mdcp.edu / depthead123, etc.
-- **Mentor**: mentor1@mdcp.edu / mentor123, etc.
-- **Student**: cs001@mdcp.edu / student123, etc.
+- **Admin**: admin@mentormap.edu / admin123
+- **Department Head**: depthead.cs@mentormap.edu / depthead123, etc.
+- **Mentor**: mentor1@mentormap.edu / mentor123, etc.
+- **Student**: cs001@mentormap.edu / student123, etc.
 
 ## Development Rules
 - Work on ONE phase at a time. When it is complete, run all tests, summarise what changed and what you could not verify, and STOP.
