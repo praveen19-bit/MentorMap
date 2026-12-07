@@ -393,22 +393,37 @@ function palette(){
 }
 
 /* ==================== AUTH & COMPONENT SHEET (SECTION 1) ==================== */
-function signInAs(email){
-  const map={
-    'aarav.sharma@rvce.edu.in':{id:'1RV23CS014',name:'Aarav Sharma',role:'student',dept:'CSE',mustChange:false,teamId:'T-104'},
-    'firstlogin.student@rvce.edu.in':{id:'1RV23CS099',name:'Kavya Menon',role:'student',dept:'CSE',mustChange:true,teamId:'T-104'},
-    'vikram.rao@rvce.edu.in':{id:'MNT-014',name:'Prof. Vikramaditya Rao',role:'mentor',dept:'CSE',mustChange:false},
-    'admin@rvce.edu.in':{id:'ADM-001',name:'Dr. Rajeshwari Deshmukh',role:'admin',dept:'All',mustChange:false},
-    'hod.cse@rvce.edu.in':{id:'HOD-CSE',name:'Dr. Meenakshi Sundaram',role:'department_head',dept:'CSE',mustChange:false},
-  };
-  const u=map[email.toLowerCase()];
-  if(!u){say('Invalid credentials — try a demo account');return;}
-  S.user={...u,email};
-  if(u.mustChange){S.authMode='first_signin';render();return;}
-  S.authMode='app';
-  S.route=u.role==='student'?'home':u.role==='mentor'?'dashboard':u.role==='admin'?'overview':'dept_overview';
-  S.subView=null;
-  render();say('Signed in as '+u.name);
+async function api(path,opts={}){
+  const headers={'Content-Type':'application/json',...(opts.headers||{})};
+  if(S.token)headers['Authorization']='Bearer '+S.token;
+  if(opts.body instanceof FormData)delete headers['Content-Type'];
+  const res=await fetch('/api/v1'+path,{credentials:'include',...opts,headers});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(data.detail||'Request failed');
+  return data;
+}
+async function hydrateWorkspace(){
+  try{
+    const d=await api('/bootstrap');
+    Object.assign(S,d);
+  }catch(_){}
+}
+async function signInAs(email,password){
+  const pwMap={'aarav.sharma@rvce.edu.in':'Student@123','firstlogin.student@rvce.edu.in':'Student@123','vikram.rao@rvce.edu.in':'Mentor@123','admin@rvce.edu.in':'Admin@123','hod.cse@rvce.edu.in':'Hod@123'};
+  const pw=password||pwMap[email.toLowerCase()]||'Student@123';
+  try{
+    const res=await api('/auth/login',{method:'POST',body:JSON.stringify({email,password:pw})});
+    S.token=res.access_token;
+    S.user={...res.user,mustChange:res.user.must_change_password};
+    if(S.user.mustChange){S.authMode='first_signin';render();return;}
+    await hydrateWorkspace();
+    S.authMode='app';
+    S.route=S.user.role==='student'?'home':S.user.role==='mentor'?'dashboard':S.user.role==='admin'?'overview':'dept_overview';
+    S.subView=null;
+    render();say('Signed in as '+S.user.name);
+  }catch(err){
+    say(err.message||'Invalid credentials');
+  }
 }
 
 function renderAuth(){
@@ -417,7 +432,7 @@ function renderAuth(){
       <div class="logo"><i style="width:38px;height:38px;border-radius:11px;background:var(--lime);display:grid;place-items:center;color:#13171A">${ic('sun')}</i>mdcp</div>
       <h2 style="font-size:24px;font-weight:500">Forgot password</h2>
       <p class="mut sm">Enter your institutional email to receive a reset link.</p>
-      <form class="stack" onsubmit="event.preventDefault();say('Reset link sent to '+this.email.value);S.authMode='login';render()">
+      <form class="stack" onsubmit="event.preventDefault();api('/auth/forgot-password',{method:'POST',body:JSON.stringify({email:this.email.value})}).then(r=>{say(r.message);S.authMode='login';render()}).catch(e=>say(e.message))">
         <label class="lbl">College email<input name="email" type="email" class="inp" required placeholder="name@rvce.edu.in"></label>
         <button class="btn" type="submit">Send reset link</button>
         <button class="btn g" type="button" onclick="S.authMode='login';render()">Back to sign in</button>
@@ -430,7 +445,7 @@ function renderAuth(){
       <div class="row"><span class="pill">First sign-in</span></div>
       <h2 style="font-size:24px;font-weight:500">Set new password</h2>
       <p class="mut sm">Welcome, ${esc(S.user?.name)}. Replace your temporary password to continue.</p>
-      <form class="stack" onsubmit="event.preventDefault();if(this.p1.value.length<8){say('Min 8 characters required');return;}if(this.p1.value!==this.p2.value){say('Passwords do not match');return;}S.user.mustChange=false;S.authMode='app';S.route='home';render();say('Password updated!')">
+      <form class="stack" onsubmit="event.preventDefault();if(this.p1.value.length<8){say('Min 8 characters required');return;}if(this.p1.value!==this.p2.value){say('Passwords do not match');return;}api('/auth/change-password',{method:'POST',body:JSON.stringify({new_password:this.p1.value})}).then(async()=>{S.user.mustChange=false;await hydrateWorkspace();S.authMode='app';S.route='home';render();say('Password updated!')}).catch(e=>say(e.message))">
         <label class="lbl">New password<input name="p1" type="password" class="inp" required minlength="8"></label>
         <label class="lbl">Confirm password<input name="p2" type="password" class="inp" required minlength="8"></label>
         <button class="btn" type="submit">Save & continue</button>
@@ -440,7 +455,7 @@ function renderAuth(){
   return `<div class="auth-wrap"><div class="card auth-card stack">
     <div class="row bt"><div class="logo"><i style="width:38px;height:38px;border-radius:11px;background:var(--lime);display:grid;place-items:center;color:#13171A">${ic('sun')}</i>mdcp</div><button class="ib" onclick="theme(document.documentElement.dataset.theme==='dark'?'light':'dark')" aria-label="Toggle theme">${ic('moon')}</button></div>
     <div><h2 style="font-size:26px;font-weight:500;letter-spacing:-.02em">Mobile Development Coordination Portal</h2><p class="mut sm" style="margin-top:4px">1,024 students · 256 teams of 4 · Mentors, Department Heads & Admin</p></div>
-    <form class="stack" onsubmit="event.preventDefault();signInAs(this.email.value)">
+    <form class="stack" onsubmit="event.preventDefault();signInAs(this.email.value,this.password.value)">
       <label class="lbl">College email<input name="email" type="email" class="inp" value="aarav.sharma@rvce.edu.in" required></label>
       <label class="lbl">Password<input name="password" type="password" class="inp" value="Student@123" required></label>
       <div class="row bt"><button type="button" class="sm mut" onclick="S.authMode='forgot';render()">Forgot password?</button><button type="button" class="sm" style="font-weight:600" onclick="S.user={id:'CMP',name:'Component Reviewer',role:'admin',dept:'All'};S.authMode='app';S.route='components';render()">Component sheet</button></div>
@@ -1001,11 +1016,28 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){closeAll();$('.drawer')?.remove();$$('.dd.open').forEach(o=>o.classList.remove('open'));}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(S.authMode==='app')palette();}
 });
-function handleDropFile(dz,file){
+async function handleDropFile(dz,file){
   if(!file)return;
   const kind=dz.dataset.drop;
   const kb=Math.max(1,Math.round(file.size/1024));
-  if(kind==='import'){ say(`Loaded ${file.name} (${kb} KB)`); openImportStep2(); return; }
+  if(kind==='import'){
+    if(S.token){
+      try{
+        const fd=new FormData();fd.append('file',file);
+        const res=await api('/students/import/preview',{method:'POST',body:fd});
+        S.importBatch=res;
+        modal('Import Students (Step 2 of 3: Row-level errors)','Validated '+esc(file.name),`<div class="stack"><span class="pill">${res.valid_count} valid · ${res.error_count} row error(s)</span><div class="wrap"><table class="tt"><tr><th>Row</th><th>ID</th><th>Name</th><th>Result</th></tr>${res.rows.map(r=>`<tr><td>${r.row}</td><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${r.error?stPill('Rejected'):stPill('Active')}</td></tr>`).join('')}</table></div><div class="fa"><button class="btn g" onclick="openImportModal()">← Back</button><button class="btn" onclick="api('/students/import/confirm/${res.batch_id}',{method:'POST'}).then(async d=>{await hydrateWorkspace();closeAll();say('Imported '+d.imported+' student(s)');render()}).catch(e=>say(e.message))">Confirm ${res.valid_count} valid rows →</button></div></div>`);
+        return;
+      }catch(err){say(err.message);return;}
+    }
+    say(`Loaded ${file.name} (${kb} KB)`); openImportStep2(); return;
+  }
+  if(S.token){
+    try{
+      const fd=new FormData();fd.append('file',file);
+      await api('/uploads',{method:'POST',body:fd});
+    }catch(err){say(err.message);return;}
+  }
   if(kind==='task'||kind==='ticket'){
     const form=dz.closest('form');
     const inp=form?.querySelector(kind==='task'?'input[name=ev]':'input[name=img]');
