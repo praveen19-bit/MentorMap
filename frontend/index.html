@@ -95,32 +95,56 @@ h1{font-size:32px;line-height:1.05;font-weight:500;letter-spacing:-.02em;flex:1 
 .st{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;background:var(--chip);font-size:12px;font-weight:500;white-space:nowrap}.st i{width:7px;height:7px;border-radius:50%}
 .tag{padding:6px 14px;border-radius:999px;background:var(--chip);font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
 .sd{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
-/* inputs & forms */
-.inp,select.inp,textarea.inp{display:block;width:100%;margin-top:6px;padding:12px 15px;border-radius:18px;border:1px solid var(--track);background:var(--card2);outline:0;font-size:14px}
-.inp:focus,select.inp:focus,textarea.inp:focus{border-color:var(--ink)}
+.ring>div{color:var(--ink)!important}
+/* inputs, checkboxes & premium dropdown */
+.inp,select.inp,textarea.inp{display:block;width:100%;margin-top:6px;padding:12px 15px;border-radius:18px;border:1px solid var(--track);background:var(--card2);outline:0;font-size:14px;transition:border-color .18s,background .18s}
+.inp:focus,select.inp:focus,textarea.inp:focus{border-color:var(--ink);background:var(--pop)}
+select.inp{appearance:none;padding-right:36px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23585E5D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--ink);cursor:pointer;flex:none}
+button:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
+.dd{position:relative;display:inline-block;max-width:100%}
+.dd-btn{display:inline-flex;align-items:center;gap:10px;padding:9px 14px 9px 16px;border-radius:999px;background:var(--card2);border:1px solid var(--bd);backdrop-filter:blur(12px);font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap;transition:background .2s,transform .15s,box-shadow .2s}
+.dd-btn:hover{background:var(--chip);transform:translateY(-1px)}
+.dd-btn:active{transform:scale(.97)}
+.dd-btn .chev{width:15px;height:15px;opacity:.7;transition:transform .22s cubic-bezier(.22,1,.36,1)}
+.dd.open .dd-btn{background:var(--ink);color:var(--on);border-color:var(--ink)}
+.dd.open .dd-btn .chev{transform:rotate(180deg);opacity:1}
+.dd-menu{position:absolute;top:calc(100% + 8px);left:0;min-width:210px;max-width:min(300px,90vw);max-height:260px;overflow-y:auto;background:var(--pop);border:1px solid var(--bd);border-radius:22px;padding:6px;box-shadow:0 20px 50px -12px rgba(0,0,0,.3);z-index:70;display:none;animation:popIn .2s cubic-bezier(.22,1,.36,1)}
+.dd.open .dd-menu{display:block}
+.dd-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 12px;border-radius:14px;font-size:13px;font-weight:500;text-align:left;color:var(--ink);transition:background .15s,transform .12s}
+.dd-opt:hover{background:var(--track)}
+.dd-opt:active{transform:scale(.98)}
+.dd-opt.on{background:var(--lime);color:#13171A;font-weight:600}
 textarea.inp{min-height:84px;resize:vertical}
 label.lbl{display:block;font-size:13px;font-weight:500;color:var(--mut)}
-.dropzone{border:1.5px dashed var(--mut);border-radius:20px;padding:22px;text-align:center;background:var(--card2);cursor:pointer}
-.dropzone:hover{background:var(--chip)}
+.dropzone{border:1.5px dashed var(--mut);border-radius:20px;padding:22px;text-align:center;background:var(--card2);cursor:pointer;transition:background .2s,border-color .2s,transform .15s}
+.dropzone:hover{background:var(--chip);border-color:var(--ink);transform:translateY(-1px)}
 .timeline{border-left:2px solid var(--track);padding-left:16px;display:flex;flex-direction:column;gap:12px}
 .tl-item{position:relative}.tl-item::before{content:'';position:absolute;left:-21px;top:4px;width:8px;height:8px;border-radius:50%;background:var(--limeD)}
-/* empty / loading / error states */
+/* page transitions, loading & states */
+#app{animation:pageIn .32s cubic-bezier(.22,1,.36,1) both}
+@keyframes pageIn{from{opacity:0;transform:translateY(10px) scale(.992)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes popIn{from{opacity:0;transform:translateY(-6px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes spinLoad{to{transform:rotate(360deg)}}
+.loader-spin{width:28px;height:28px;border:3px solid var(--track);border-top-color:var(--ink);border-radius:50%;animation:spinLoad .75s linear infinite;margin:0 auto 12px}
 .empty{padding:32px;text-align:center;color:var(--mut)}
 .skel{height:16px;border-radius:9px;background:linear-gradient(90deg,var(--track) 25%,var(--card2) 50%,var(--track) 75%);background-size:200% 100%;animation:sh 1.4s infinite}
 @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.card:nth-child(1){animation-delay:0ms}.card:nth-child(2){animation-delay:40ms}.card:nth-child(3){animation-delay:80ms}.card:nth-child(4){animation-delay:120ms}.card:nth-child(5){animation-delay:160ms}.card:nth-child(6){animation-delay:200ms}
 /* overlays */
-.pop{position:absolute;background:var(--pop);border-radius:22px;box-shadow:0 20px 50px -10px rgba(0,0,0,.35);padding:14px;z-index:60;min-width:260px;max-height:70vh;overflow:auto;color:var(--ink)}
-.pop .mi{display:flex;gap:12px;align-items:center;padding:11px 10px;border-radius:12px;width:100%;text-align:left}.pop .mi:hover{background:var(--track)}.pop hr{border:0;border-top:1px solid var(--track);margin:6px 0}
+.pop{position:absolute;background:var(--pop);border-radius:22px;box-shadow:0 20px 50px -10px rgba(0,0,0,.35);padding:14px;z-index:60;min-width:260px;max-height:70vh;overflow:auto;color:var(--ink);animation:popIn .2s cubic-bezier(.22,1,.36,1)}
+.pop .mi{display:flex;gap:12px;align-items:center;padding:11px 10px;border-radius:12px;width:100%;text-align:left;transition:background .15s}.pop .mi:hover{background:var(--track)}.pop hr{border:0;border-top:1px solid var(--track);margin:6px 0}
 .pop .nt{display:flex;gap:12px;align-items:center;padding:11px 6px;font-weight:500;width:100%;text-align:left}.pop .nt .dot{position:static;flex:none}.pop .nt small{display:block;font-weight:400;color:var(--mut)}
-.scrim{position:fixed;inset:0;background:rgba(40,46,50,.4);backdrop-filter:blur(8px);z-index:80;display:grid;align-items:end;justify-items:center}
-.mod{background:var(--pop);width:100%;border-radius:28px 28px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom,0px));max-height:92vh;overflow:auto;position:relative;animation:up .3s cubic-bezier(.2,.8,.2,1)}
-@keyframes up{from{transform:translateY(40px);opacity:0}}
+.scrim{position:fixed;inset:0;background:rgba(40,46,50,.4);backdrop-filter:blur(8px);z-index:80;display:grid;align-items:end;justify-items:center;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.mod{background:var(--pop);width:100%;border-radius:28px 28px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom,0px));max-height:92vh;overflow:auto;position:relative;animation:up .28s cubic-bezier(.22,1,.36,1)}
+@keyframes up{from{transform:translateY(32px) scale(.98);opacity:0}}
 .mod h2{font-size:21px;font-weight:600;padding-right:50px}.mod>p{color:var(--mut);margin:2px 0 14px}.mod .x{position:absolute;top:16px;right:16px}
 .fl{display:grid;grid-template-columns:1fr;gap:12px}.fl .f{grid-column:1/-1}
 .fa{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
-.drawer{position:fixed;left:8px;right:8px;top:8px;bottom:8px;background:var(--pop);border-radius:28px;padding:22px 18px;z-index:90;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.35);animation:sl .3s cubic-bezier(.2,.8,.2,1)}
+.drawer{position:fixed;left:8px;right:8px;top:8px;bottom:8px;background:var(--pop);border-radius:28px;padding:22px 18px;z-index:90;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.35);animation:sl .3s cubic-bezier(.22,1,.36,1)}
 @keyframes sl{from{transform:translateX(40px);opacity:0}}
-.toast{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);max-width:calc(100% - 28px);background:var(--pop);padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;align-items:center;gap:12px;z-index:120;font-weight:500}
+.toast{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);max-width:calc(100% - 28px);background:var(--pop);padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;align-items:center;gap:12px;z-index:120;font-weight:500;animation:up .24s cubic-bezier(.22,1,.36,1)}
 .toast button{background:var(--lime);color:#13171A;padding:6px 14px;border-radius:99px;font-weight:600}
 kbd{font:600 12px var(--f);background:var(--track);padding:2px 8px;border-radius:8px}
 /* auth screen */
@@ -132,7 +156,7 @@ kbd{font:600 12px var(--f);background:var(--track);padding:2px 8px;border-radius
 @media(min-width:760px){
  body{padding:20px 28px 40px 112px}.card{padding:20px;border-radius:26px}
  .rail{left:20px;top:150px;bottom:auto;transform:none;flex-direction:column;width:68px;padding:12px 0;border-radius:34px;align-items:center;gap:6px}
- .rail hr{display:block}.rail button:nth-child(n+6):nth-child(-n+10){display:grid}
+ .rail hr{display:block}
  h1{font-size:40px;flex:none}h1 br{display:inline}.sp{display:block;flex:1}.stat{flex:none}.stat b{font-size:22px}.big{font-size:44px}
  .nav button,.nav a{padding:9px 20px}.rb{width:46px;height:46px}.ib{width:44px;height:44px}
  .g3>:nth-child(3){grid-column:1/-1}.toast{bottom:22px}
@@ -205,13 +229,16 @@ function stPill(st){
   const c=['completed','approved','accepted','resolved','closed','active'].includes(s)?'#2E8B33':['in progress','pending review','submitted','reviewed','changes requested','at risk'].includes(s)?'#E09F1F':['overdue','escalated','rejected','missing','high'].includes(s)?'#F47F5E':'#5BA8F0';
   return `<span class="st"><i style="background:${c}"></i>${esc(st)}</span>`;
 }
+function dd(label,value,opts,onSelect){
+  return `<div class="dd"><button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false">${label?`<span class="mut">${esc(label)}:</span> `:''}<b>${esc(value)}</b><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><div class="dd-menu" role="listbox">${opts.map(o=>{const v=typeof o==='object'?o.v:o,t=typeof o==='object'?o.t:o;return `<button type="button" class="dd-opt ${v===value||t===value?'on':''}" onclick="${onSelect}('${esc(v)}')"><span>${esc(t)}</span>${v===value||t===value?'<span>✓</span>':''}</button>`;}).join('')}</div></div>`;
+}
 function stateControls(key){
   const cur=S.uiState[key]||'data';
   return `<div class="seg" data-ui="${key}">${['data','empty','loading','error'].map(v=>`<button class="${cur===v?'on':''}" onclick="S.uiState['${key}']='${v}';render()">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>`;
 }
 function renderStateWrap(key,fn){
   const st=S.uiState[key]||'data';
-  if(st==='loading') return `<div class="card stack"><div class="skel" style="width:40%"></div><div class="skel" style="width:85%"></div><div class="skel" style="width:65%"></div></div>`;
+  if(st==='loading') return `<div class="card stack" style="text-align:center;padding:28px"><div class="loader-spin"></div><div class="skel" style="width:45%;margin:0 auto"></div><div class="skel" style="width:75%;margin:0 auto"></div><div class="skel" style="width:60%;margin:0 auto"></div></div>`;
   if(st==='empty') return `<div class="card empty"><b>No records found</b><p class="mut sm" style="margin:6px 0 12px">Try clearing filters or adding a new item.</p><button class="btn s" onclick="S.uiState['${key}']='data';render()">Reset view</button></div>`;
   if(st==='error') return `<div class="card empty"><b style="color:var(--coral)">Unable to load data</b><p class="mut sm" style="margin:6px 0 12px">A temporary error occurred while syncing.</p><button class="btn s" onclick="S.uiState['${key}']='data';render()">Retry</button></div>`;
   return fn();
@@ -606,12 +633,14 @@ function openCreateTicketModal(){
 function openAddResourceModal(){
   modal('Add resource','Publish to students.',`<form class="stack" onsubmit="event.preventDefault();S.resources.unshift({id:'RES-'+Date.now(),title:this.t.value,category:this.c.value,stage:this.s.value,url:this.u.value,by:S.user.name});closeAll();say('Resource published');render()"><label class="lbl">Title<input name="t" class="inp" required></label><label class="lbl">Category<select name="c" class="inp"><option>Mobile SDK</option><option>API / Backend</option><option>Architecture</option><option>Deployment</option></select></label><label class="lbl">Stage<select name="s" class="inp"><option>Foundation</option><option>UI & State</option><option>Backend & API</option><option>Testing & Release</option></select></label><label class="lbl">URL<input name="u" class="inp" value="https://"></label><div class="fa"><button class="btn" type="submit">Publish</button></div></form>`);
 }
+function setResCat(v){S.resourceCat=v;render();}
+function setResStage(v){S.resourceStage=v;render();}
 function renderResources(canManage=false){
   const cats=['All','Mobile SDK','API / Backend','Architecture','Deployment'];
   const stages=['All','Foundation','UI & State','Backend & API','Testing & Release'];
   const list=S.resources.filter(r=>(S.resourceCat==='All'||r.category===S.resourceCat)&&(S.resourceStage==='All'||r.stage===S.resourceStage));
   return hdr('Learning<br>Resources',stat('folder',list.length,'Resources available'),canManage?`<button class="btn" onclick="openAddResourceModal()">${ic('plus')}Add resource</button>`:'')+
-  `<div class="tb"><select class="inp" style="width:auto;margin:0" onchange="S.resourceCat=this.value;render()">${cats.map(c=>`<option ${S.resourceCat===c?'selected':''}>${c}</option>`).join('')}</select><select class="inp" style="width:auto;margin:0" onchange="S.resourceStage=this.value;render()">${stages.map(s=>`<option ${S.resourceStage===s?'selected':''}>${s}</option>`).join('')}</select></div>`+
+  `<div class="tb">${dd('Category',S.resourceCat,cats,'setResCat')}${dd('Stage',S.resourceStage,stages,'setResStage')}</div>`+
   `<div class="grid2">${list.map(r=>`<article class="card stack"><div class="row bt"><span class="tag">${esc(r.category)}</span><span class="tag">${esc(r.stage)}</span></div><h3 style="font-size:18px;font-weight:500">${esc(r.title)}</h3><div class="row bt sm mut"><span>By ${esc(r.by)}</span><a class="btn s g" href="${esc(r.url)}" target="_blank" rel="noopener">Open →</a></div></article>`).join('')}</div>`;
 }
 
@@ -730,12 +759,16 @@ function renderAdminOverview(){
     </section>
   </div>`;
 }
+function setAdmDept(v){S.adminStudentDept=v;S.adminStudentPage=1;render();}
+function setAdmYear(v){S.adminStudentYear=v;S.adminStudentPage=1;render();}
 function renderAdminStudents(){
   const depts=['All','CSE','IT','ECE','AIDS'];
+  const years=[{v:'All',t:'All years'},{v:'2',t:'Year 2'},{v:'3',t:'Year 3'}];
+  const yrLabel=S.adminStudentYear==='All'?'All years':'Year '+S.adminStudentYear;
   const list=S.students.filter(s=>(S.adminStudentDept==='All'||s.dept===S.adminStudentDept)&&(S.adminStudentYear==='All'||String(s.year)===S.adminStudentYear)&&(!S.search||(s.name+s.id+s.email).toLowerCase().includes(S.search.toLowerCase())));
   const per=6,pages=Math.max(1,Math.ceil(list.length/per)),pg=Math.min(S.adminStudentPage,pages),sl=list.slice((pg-1)*per,pg*per);
   return hdr('Student<br>Directory',stat('users',list.length,'Students'),`<button class="btn g" onclick="openImportModal()">${ic('up')}Import CSV</button><button class="btn g" onclick="exportCsv('students')">${ic('dl')}Export</button><button class="btn" onclick="openAddStudentModal()">${ic('plus')}Add student</button>`)+
-  `<div class="tb"><label class="srch">${ic('search')}<input type="search" placeholder="Search name or ID…" value="${esc(S.search)}" oninput="S.search=this.value;render()"></label><select class="inp" style="width:auto;margin:0" onchange="S.adminStudentDept=this.value;S.adminStudentPage=1;render()">${depts.map(d=>`<option ${S.adminStudentDept===d?'selected':''}>${d}</option>`).join('')}</select><select class="inp" style="width:auto;margin:0" onchange="S.adminStudentYear=this.value;S.adminStudentPage=1;render()"><option value="All">All years</option><option value="2">Year 2</option><option value="3">Year 3</option></select><span class="sp"></span>${stateControls('adm_stu')}</div>`+
+  `<div class="tb"><label class="srch">${ic('search')}<input type="search" placeholder="Search name or ID…" value="${esc(S.search)}" oninput="S.search=this.value;render()"></label>${dd('Dept',S.adminStudentDept,depts,'setAdmDept')}${dd('Year',yrLabel,years,'setAdmYear')}<span class="sp"></span>${stateControls('adm_stu')}</div>`+
   renderStateWrap('adm_stu',()=>`<section class="card wrap"><table class="tt"><tr><th>ID</th><th>Student</th><th>Dept / Year</th><th>Team</th><th></th></tr>${sl.map(s=>`<tr class="h"><td>${esc(s.id)}</td><td><b>${esc(s.name)}</b><div class="mut sm">${esc(s.email)}</div></td><td>${esc(s.dept)} · Y${s.year} ${esc(s.section)}</td><td>${s.teamId?`<span class="tag">${esc(s.teamId)}</span>`:stPill('Missing')}</td><td class="r"><button class="btn s g" onclick="openAddStudentModal('${s.id}')">Edit</button></td></tr>`).join('')}</table><div class="row bt" style="margin-top:12px"><span class="mut sm">Page ${pg} of ${pages}</span><div class="row"><button class="btn s g" ${pg<=1?'disabled':''} onclick="S.adminStudentPage--;render()">Prev</button><button class="btn s g" ${pg>=pages?'disabled':''} onclick="S.adminStudentPage++;render()">Next</button></div></div></section>`);
 }
 function openAddStudentModal(editId){
@@ -752,11 +785,13 @@ function openImportModal(){
 function openImportStep2(){
   modal('Import Students (Step 2 of 3: Row-level errors)','Review validation results before confirming.',`<div class="stack"><span class="pill">2 valid · 1 row error</span><div class="wrap"><table class="tt"><tr><th>Row</th><th>ID</th><th>Name</th><th>Result</th></tr><tr><td>1</td><td>1RV23CS110</td><td>Siddharth Rao</td><td>${stPill('Active')}</td></tr><tr><td>2</td><td>1RV23CS111</td><td>Neha Gupta</td><td>${stPill('Active')}</td></tr><tr><td>3</td><td>1RV23CS014</td><td>Aarav Sharma</td><td>${stPill('Rejected')}</td></tr></table></div><div class="fa"><button class="btn g" onclick="openImportModal()">← Back</button><button class="btn" onclick="S.students.unshift({id:'1RV23CS110',name:'Siddharth Rao',email:'siddharth.r@rvce.edu.in',phone:'+91 98450 00111',dept:'CSE',year:3,section:'C',teamId:'',roleInTeam:'Unassigned',github:''});S.students.unshift({id:'1RV23CS111',name:'Neha Gupta',email:'neha.g@rvce.edu.in',phone:'+91 98450 00222',dept:'CSE',year:3,section:'C',teamId:'',roleInTeam:'Unassigned',github:''});closeAll();say('Imported 2 valid students');render()">Confirm 2 valid rows →</button></div></div>`);
 }
+function setDeptHead(did,name){S.departments.find(x=>x.id===did).head=name;say('Head updated');render();}
 function renderAdminMentorsDepts(){
+  const heads=['Dr. Meenakshi Sundaram','Dr. Arvind Kulkarni','Prof. S. Balasubramanian','Dr. Nandini Deshpande'];
   return hdr('Mentors &<br>Departments',stat('shield',S.mentors.length,'Mentors')+stat('folder',S.departments.length,'Departments'))+`
   <div class="grid2">
     <section class="card stack"><div class="ch"><h2>Mentors & workload</h2></div><div class="wrap"><table class="tt"><tr><th>Mentor</th><th>Dept</th><th>Workload</th><th>Tickets</th></tr>${S.mentors.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.dept)}</td><td>${m.assignedTeams}/${m.maxTeams}</td><td>${m.openTickets}</td></tr>`).join('')}</table></div></section>
-    <section class="card stack"><div class="ch"><h2>Departments & head assignment</h2></div>${S.departments.map(d=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(d.id)} · ${esc(d.name)}</b><div class="mut sm">${d.teams} teams</div></div><select class="inp" style="width:auto;margin:0" onchange="S.departments.find(x=>x.id==='${d.id}').head=this.value;say('Head updated')"><option ${d.head==='Dr. Meenakshi Sundaram'?'selected':''}>Dr. Meenakshi Sundaram</option><option ${d.head==='Dr. Arvind Kulkarni'?'selected':''}>Dr. Arvind Kulkarni</option><option ${d.head==='Prof. S. Balasubramanian'?'selected':''}>Prof. S. Balasubramanian</option><option ${d.head==='Dr. Nandini Deshpande'?'selected':''}>Dr. Nandini Deshpande</option></select></div>`).join('')}</section>
+    <section class="card stack"><div class="ch"><h2>Departments & head assignment</h2></div>${S.departments.map(d=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(d.id)} · ${esc(d.name)}</b><div class="mut sm">${d.teams} teams</div></div>${dd('Head',d.head,heads,`((v)=>setDeptHead('${d.id}',v))`)}</div>`).join('')}</section>
   </div>`;
 }
 function renderAdminTeams(){
@@ -802,9 +837,11 @@ function renderAdminMonitoring(){
     </section>
   </div>`;
 }
+function setTckAssignee(tid,name){S.tickets.find(x=>x.id===tid).assignedTo=name;say('Reassigned');render();}
 function renderAdminTickets(){
+  const assignees=[...S.mentors.map(m=>m.name),'Dr. Meenakshi Sundaram'];
   return hdr('Ticket<br>Administration',stat('inbox',S.tickets.length,'All tickets'))+`
-  <div class="grid2">${S.tickets.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.title)}</b>${stPill(t.status)}</div><div class="mut sm">Team ${esc(t.teamId)} · Assigned: ${esc(t.assignedTo)}</div><div class="row"><select class="inp" style="width:auto;margin:0" onchange="S.tickets.find(x=>x.id==='${t.id}').assignedTo=this.value;say('Reassigned');render()">${S.mentors.map(m=>`<option ${t.assignedTo===m.name?'selected':''}>${esc(m.name)}</option>`).join('')}<option ${t.assignedTo==='Dr. Meenakshi Sundaram'?'selected':''}>Dr. Meenakshi Sundaram</option></select><button class="btn s d" onclick="S.tickets.find(x=>x.id==='${t.id}').status='Escalated';say('Escalated');render()">Escalate</button></div></article>`).join('')}</div>`;
+  <div class="grid2">${S.tickets.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.title)}</b>${stPill(t.status)}</div><div class="mut sm">Team ${esc(t.teamId)} · Assigned: ${esc(t.assignedTo)}</div><div class="row">${dd('Assignee',t.assignedTo,assignees,`((v)=>setTckAssignee('${t.id}',v))`)}<button class="btn s d" onclick="S.tickets.find(x=>x.id==='${t.id}').status='Escalated';say('Escalated');render()">Escalate</button></div></article>`).join('')}</div>`;
 }
 function openNewAnnouncementModal(){
   modal('New announcement','Target by role or department.',`<form class="stack" onsubmit="event.preventDefault();S.announcements.unshift({id:'ANN-'+Date.now(),title:this.t.value,body:this.b.value,audience:this.a.value,at:'Just now',by:S.user.name});closeAll();say('Published');render()"><label class="lbl">Title<input name="t" class="inp" required></label><label class="lbl">Audience<select name="a" class="inp"><option>All</option><option>Role: Student</option><option>Role: Mentor</option><option>Department: CSE</option></select></label><label class="lbl">Message<textarea name="b" class="inp" required></textarea></label><div class="fa"><button class="btn" type="submit">Publish</button></div></form>`);
@@ -916,6 +953,13 @@ function render(){
 
 document.addEventListener('click',e=>{
   const t=e.target,c=s=>t.closest(s);let x;
+  if(x=c('.dd-btn')){
+    const d=x.parentElement,was=d.classList.contains('open');
+    $$('.dd.open').forEach(o=>{o.classList.remove('open');o.querySelector('.dd-btn')?.setAttribute('aria-expanded','false');});
+    if(!was){d.classList.add('open');x.setAttribute('aria-expanded','true');}
+    return;
+  }
+  if(!c('.dd'))$$('.dd.open').forEach(o=>{o.classList.remove('open');o.querySelector('.dd-btn')?.setAttribute('aria-expanded','false');});
   if(c('#bInbox')){
     closeAll();
     const d=document.createElement('div');d.className='drawer';
@@ -950,7 +994,7 @@ document.addEventListener('click',e=>{
   if(!c('.pop')&&!c('.rail'))$$('.pop').forEach(p=>p.remove());
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){closeAll();$('.drawer')?.remove();}
+  if(e.key==='Escape'){closeAll();$('.drawer')?.remove();$$('.dd.open').forEach(o=>o.classList.remove('open'));}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(S.authMode==='app')palette();}
 });
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>S.theme==='system'&&theme('system'));
