@@ -235,7 +235,7 @@ class Teams(Base):
     github_url = Column(
         String(500),
         CheckConstraint(
-            "github_url ~ '^https://github.com/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$'",
+            "github_url IS NULL OR github_url LIKE 'https://github.com/%/%'",
             name="chk_github_url",
         ),
         nullable=True,
