@@ -8,7 +8,8 @@
 <style>
 :root{color-scheme:light;--ink:#13171A;--on:#fff;--mut:#585E5D;--lime:#C4EF4F;--limeD:#A8D83A;--blue:#5BA8F0;--coral:#F47F5E;--card:rgba(255,255,255,.46);--card2:rgba(255,255,255,.66);--bd:rgba(255,255,255,.75);--pop:#F7F9F4;--chip:rgba(255,255,255,.6);--bg1:#C5D3DD;--bg2:#E8DCD4;--track:rgba(19,23,26,.09);--dk:#393D40;--qb:#D4E2BA;--b1:rgba(196,239,79,.6);--b2:rgba(91,168,240,.45);--b3:rgba(244,127,94,.4);--f:'Urbanist',ui-sans-serif,system-ui,sans-serif}
 [data-theme=dark]{color-scheme:dark;--ink:#F2F4F0;--on:#13171A;--mut:#AEB4AE;--card:rgba(32,36,38,.64);--card2:rgba(70,76,78,.55);--bd:rgba(255,255,255,.1);--pop:#1E2326;--chip:rgba(255,255,255,.1);--bg1:#12161A;--bg2:#201B19;--track:rgba(255,255,255,.12);--dk:#2A2E31;--qb:#2f3a22;--b1:rgba(168,216,58,.24);--b2:rgba(91,168,240,.24);--b3:rgba(244,127,94,.2)}
-*{box-sizing:border-box;margin:0}
+*{box-sizing:border-box;margin:0;scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{display:none}
 html{-webkit-text-size-adjust:100%}
 body{font:400 14px/1.4 var(--f);color:var(--ink);background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;min-height:100vh;padding:14px 14px 108px;overflow-x:hidden;transition:background .3s ease,color .2s ease}
 body.is-auth{padding:20px!important}
@@ -107,7 +108,7 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
 .dd-btn:hover{background:var(--chip);transform:translateY(-1px)}
 .dd-btn:active{transform:scale(.97)}
 .dd-btn .chev{width:15px;height:15px;opacity:.7;transition:transform .22s cubic-bezier(.22,1,.36,1)}
-.dd.open .dd-btn{background:var(--ink);color:var(--on);border-color:var(--ink)}
+.dd.open .dd-btn{background:var(--pop);color:var(--ink);border-color:var(--bd);box-shadow:0 8px 20px -8px rgba(0,0,0,.18)}
 .dd.open .dd-btn .chev{transform:rotate(180deg);opacity:1}
 .dd-menu{position:absolute;top:calc(100% + 8px);left:0;min-width:210px;max-width:min(300px,90vw);max-height:260px;overflow-y:auto;background:var(--pop);border:1px solid var(--bd);border-radius:22px;padding:6px;box-shadow:0 20px 50px -12px rgba(0,0,0,.3);z-index:70;display:none;animation:popIn .2s cubic-bezier(.22,1,.36,1)}
 .dd.open .dd-menu{display:block}
@@ -117,8 +118,9 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
 .dd-opt.on{background:var(--lime);color:#13171A;font-weight:600}
 textarea.inp{min-height:84px;resize:vertical}
 label.lbl{display:block;font-size:13px;font-weight:500;color:var(--mut)}
-.dropzone{border:1.5px dashed var(--mut);border-radius:20px;padding:22px;text-align:center;background:var(--card2);cursor:pointer;transition:background .2s,border-color .2s,transform .15s}
-.dropzone:hover{background:var(--chip);border-color:var(--ink);transform:translateY(-1px)}
+.dropzone{border:1.5px dashed var(--mut);border-radius:20px;padding:22px;text-align:center;background:var(--card2);cursor:pointer;transition:background .2s,border-color .2s,transform .15s,box-shadow .2s}
+.dropzone:hover,.dropzone.over{background:var(--chip);border-color:var(--ink);transform:translateY(-1px)}
+.dropzone.over{border-style:solid;background:var(--qb);box-shadow:0 0 0 4px rgba(168,216,58,.28);transform:scale(1.01)}
 .timeline{border-left:2px solid var(--track);padding-left:16px;display:flex;flex-direction:column;gap:12px}
 .tl-item{position:relative}.tl-item::before{content:'';position:absolute;left:-21px;top:4px;width:8px;height:8px;border-radius:50%;background:var(--limeD)}
 /* page transitions, loading & states */
@@ -466,7 +468,7 @@ function renderComponentSheet(){
     </section>
     <section class="card stack"><div class="ch"><h2>Inputs & File Upload</h2></div>
       <label class="lbl">Team name<input class="inp" value="NammaTransit"></label>
-      <div class="dropzone" onclick="say('Upload picker opened (max '+S.settings.maxUploadMb+' MB)')">${ic('upload')}<div style="font-weight:500;margin-top:6px">Drop APK, PDF or screenshot</div></div>
+      <div class="dropzone" data-drop="comp"><input type="file" hidden>${ic('up')}<div style="font-weight:500;margin-top:6px">Drag & drop APK, PDF or screenshot here, or click to browse</div></div>
     </section>
     <section class="card stack"><div class="ch"><h2>Segmented Tabs, Modal & Toast</h2></div>
       <div class="seg"><button class="on">Overview</button><button>Tasks</button><button>Tickets</button></div>
@@ -579,6 +581,7 @@ function renderStudentTasks(){
             <label class="lbl">Progress (%)<input name="prog" type="number" min="0" max="100" class="inp" value="${tk.progress}"></label>
             <label class="lbl">Progress note<textarea name="note" class="inp" placeholder="What did you complete?"></textarea></label>
             <label class="lbl">Evidence upload<input name="ev" class="inp" value="${esc(tk.evidence)}" placeholder="screenshot.png or build.apk"></label>
+            <div class="dropzone" data-drop="task"><input type="file" hidden>${ic('up')}<div class="sm" style="margin-top:6px;font-weight:500">Drag & drop evidence file here, or click to browse</div></div>
             <button class="btn" type="submit">Submit progress update</button>
           </form>
         </section>
@@ -626,6 +629,7 @@ function openCreateTicketModal(){
     <label class="lbl">Priority<select name="prio" class="inp"><option>Low</option><option>Medium</option><option>High</option></select></label></div>
     <label class="lbl">Description<textarea name="desc" class="inp" required></textarea></label>
     <label class="lbl">Image attachment<input name="img" class="inp" placeholder="screenshot.png"></label>
+    <div class="dropzone" data-drop="ticket"><input type="file" hidden accept="image/*">${ic('up')}<div class="sm" style="margin-top:6px;font-weight:500">Drag & drop screenshot here, or click to browse</div></div>
     <div class="fa"><button type="button" class="btn g" onclick="closeAll()">Cancel</button><button class="btn" type="submit">Submit ticket</button></div>
   </form>`);
 }
@@ -780,7 +784,7 @@ function openAddStudentModal(editId){
   </form>`);
 }
 function openImportModal(){
-  modal('Import Students (Step 1 of 3: Upload)','Upload Excel or CSV roster.',`<div class="stack"><div class="dropzone" onclick="openImportStep2()">${ic('up')}<div style="margin-top:8px;font-weight:500">Click to validate sample students_batch.csv</div></div><button class="btn" onclick="openImportStep2()">Validate CSV →</button></div>`);
+  modal('Import Students (Step 1 of 3: Upload)','Upload Excel or CSV roster.',`<div class="stack"><div class="dropzone" data-drop="import"><input type="file" hidden accept=".csv,.xlsx,.xls">${ic('up')}<div style="margin-top:8px;font-weight:500">Drag & drop Excel/CSV file here, or click to browse</div><div class="mut sm" style="margin-top:4px">Supports .csv, .xlsx up to ${S.settings.maxUploadMb} MB</div></div><button class="btn" onclick="openImportStep2()">Validate sample CSV →</button></div>`);
 }
 function openImportStep2(){
   modal('Import Students (Step 2 of 3: Row-level errors)','Review validation results before confirming.',`<div class="stack"><span class="pill">2 valid · 1 row error</span><div class="wrap"><table class="tt"><tr><th>Row</th><th>ID</th><th>Name</th><th>Result</th></tr><tr><td>1</td><td>1RV23CS110</td><td>Siddharth Rao</td><td>${stPill('Active')}</td></tr><tr><td>2</td><td>1RV23CS111</td><td>Neha Gupta</td><td>${stPill('Active')}</td></tr><tr><td>3</td><td>1RV23CS014</td><td>Aarav Sharma</td><td>${stPill('Rejected')}</td></tr></table></div><div class="fa"><button class="btn g" onclick="openImportModal()">← Back</button><button class="btn" onclick="S.students.unshift({id:'1RV23CS110',name:'Siddharth Rao',email:'siddharth.r@rvce.edu.in',phone:'+91 98450 00111',dept:'CSE',year:3,section:'C',teamId:'',roleInTeam:'Unassigned',github:''});S.students.unshift({id:'1RV23CS111',name:'Neha Gupta',email:'neha.g@rvce.edu.in',phone:'+91 98450 00222',dept:'CSE',year:3,section:'C',teamId:'',roleInTeam:'Unassigned',github:''});closeAll();say('Imported 2 valid students');render()">Confirm 2 valid rows →</button></div></div>`);
@@ -996,6 +1000,43 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){closeAll();$('.drawer')?.remove();$$('.dd.open').forEach(o=>o.classList.remove('open'));}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(S.authMode==='app')palette();}
+});
+function handleDropFile(dz,file){
+  if(!file)return;
+  const kind=dz.dataset.drop;
+  const kb=Math.max(1,Math.round(file.size/1024));
+  if(kind==='import'){ say(`Loaded ${file.name} (${kb} KB)`); openImportStep2(); return; }
+  if(kind==='task'||kind==='ticket'){
+    const form=dz.closest('form');
+    const inp=form?.querySelector(kind==='task'?'input[name=ev]':'input[name=img]');
+    if(inp)inp.value=file.name;
+  }
+  const lbl=dz.querySelector('div');
+  if(lbl)lbl.textContent=`Attached: ${file.name} (${kb} KB)`;
+  say(`Uploaded ${file.name} (${kb} KB)`);
+}
+document.addEventListener('click',e=>{
+  const dz=e.target.closest?.('.dropzone[data-drop]');
+  if(dz&&e.target.tagName!=='INPUT')dz.querySelector('input[type=file]')?.click();
+});
+document.addEventListener('change',e=>{
+  if(e.target.matches?.('.dropzone[data-drop] input[type=file]')&&e.target.files?.[0]){
+    handleDropFile(e.target.closest('.dropzone'),e.target.files[0]);
+  }
+});
+document.addEventListener('dragover',e=>{
+  const dz=e.target.closest?.('.dropzone[data-drop]');
+  if(dz){e.preventDefault();dz.classList.add('over');}
+});
+document.addEventListener('dragleave',e=>{
+  const dz=e.target.closest?.('.dropzone[data-drop]');
+  if(dz&&!dz.contains(e.relatedTarget))dz.classList.remove('over');
+});
+document.addEventListener('drop',e=>{
+  const dz=e.target.closest?.('.dropzone[data-drop]');
+  if(!dz)return;
+  e.preventDefault();dz.classList.remove('over');
+  if(e.dataTransfer?.files?.[0])handleDropFile(dz,e.dataTransfer.files[0]);
 });
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>S.theme==='system'&&theme('system'));
 render();theme('light');
