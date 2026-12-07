@@ -2,7 +2,8 @@
 
 Handles password hashing (argon2), JWT token creation and verification,
 token rotation, and password change management.
-"""from __future__ import annotations
+"""
+from __future__ import annotations
 
 import json
 import logging
@@ -10,12 +11,17 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 
-from argon2 import PasswordHasher, VerifyMismatchError
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
 from fastapi import HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.database import AsyncSession, create_async_engine, AsyncSessionLocal, init_db
+from ..config import settings
 from ..models.mdcp_models import Users, RefreshTokens
 from ..core.access import log_audit
+
+ACCESS_TOKEN_EXPIRE_MINUTES = settings.access_token_expire_minutes
+REFRESH_TOKEN_EXPIRE_DAYS = settings.refresh_token_expire_days
 
 # Module-level hasher instance
 _hasher: Optional[PasswordHasher] = None
@@ -47,8 +53,6 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     
     to_encode.update({"exp": expire, "iat": now, "jti": str(uuid.uuid4())})
     
-    # Get secret key from settings
-    from ..core.config import settings
     secret_key = settings.secret_key
     algorithm = settings.algorithm
     
@@ -70,7 +74,6 @@ def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) 
     
     to_encode.update({"exp": expire, "iat": now, "jti": str(uuid.uuid4()), "type": "refresh"})
     
-    from ..core.config import settings
     secret_key = settings.secret_key
     algorithm = settings.algorithm
     
@@ -82,11 +85,10 @@ def decode_token(token: str) -> Optional[dict]:
     """Decode and verify a JWT token."""
     import jwt
     
-    from ..core.config import settings
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
         return payload
-    except jwt.ExpiredError:
+    except jwt.ExpiredSignatureError:
         return None
     except jwt.InvalidTokenError:
         return None

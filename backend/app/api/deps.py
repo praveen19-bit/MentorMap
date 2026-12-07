@@ -2,15 +2,17 @@
 
 Dependency injection for database sessions, current user, role validation,
 and other per-endpoint requirements.
-"""from __future__ import annotations
+"""
+from __future__ import annotations
 
+import uuid
 from typing import Generator, Optional
 
-from fastapi import Depends, Request, Response, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.database import get_session, init_db
+from ..database import get_session, init_db
 from ..core.security import decode_token, authenticate_user
 from ..models.mdcp_models import Users
 
@@ -54,8 +56,16 @@ async def get_current_user(
             detail="Invalid token payload",
         )
     
+    try:
+        parsed_user_id = uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid user ID in token",
+        )
+
     # Get user from database
-    user = await db.get(Users, int(user_id))
+    user = await db.get(Users, parsed_user_id)
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

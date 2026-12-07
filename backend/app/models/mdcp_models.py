@@ -2,7 +2,8 @@
 
 Database schema following AGENTS.md and ERD.md specifications.
 PostgreSQL-compatible, UUID primary keys, timestamps in UTC.
-"""from __future__ import annotations
+"""
+from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
@@ -255,22 +256,6 @@ class Teams(Base):
     )
 
 
-class Milestones(Base):
-    """Milestones model with weighted progress."""
-    __tablename__ = "milestones"
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name = Column(String(100), nullable=False)
-    position = Column(Integer, nullable=False)
-    weight = Column(Integer, nullable=False)
-
-    __table_args__ = (
-        CheckConstraint(
-            "weight > 0 AND weight <= 100", name="chk_milestone_weight"
-        ),
-        CheckConstraint("position > 0", name="chk_milestone_position"),
-    )
-
 
 class MilestoneReviews(Base):
     """Milestone reviews - APPEND-ONLY table."""
@@ -356,7 +341,7 @@ class TicketEvents(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "event_type IN (
+            """event_type IN (
                 'status_change',
                 'assign',
                 'unassign',
@@ -364,7 +349,7 @@ class TicketEvents(Base):
                 'resolve',
                 'close',
                 'reopen'
-            )",
+            )""",
             name="chk_event_type",
         ),
     )

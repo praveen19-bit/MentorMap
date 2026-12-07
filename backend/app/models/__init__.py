@@ -1,23 +1,56 @@
-"""ORM models package."""
-from .base import TimestampMixin
-from .user import User
-from .contact import Contact, contact_tags
-from .tag import Tag
-from .note import Note
-from .conversation import Conversation
-from .message import Message
-from .media import MediaFile
-from .setting import Setting
+"""ORM models package for MentorMap (MDCP)."""
+from .base import Base, TimestampMixin, UUIDPkMixin
+from .mdcp_models import (
+    Announcements,
+    Attachments,
+    AuditLogs,
+    DepartmentHeads,
+    Departments,
+    Mentors,
+    MilestoneReviews,
+    Milestones,
+    Notifications,
+    ProblemStatements,
+    RefreshTokens,
+    Resources,
+    Settings,
+    Students,
+    Submissions,
+    Teams,
+    TicketComments,
+    TicketEvents,
+    Tickets,
+    Users,
+    mentor_departments,
+    task_assignees,
+    team_members,
+)
 
 __all__ = [
+    "Base",
     "TimestampMixin",
-    "User",
-    "Contact",
-    "contact_tags",
-    "Tag",
-    "Note",
-    "Conversation",
-    "Message",
-    "MediaFile",
-    "Setting",
+    "UUIDPkMixin",
+    "Announcements",
+    "Attachments",
+    "AuditLogs",
+    "DepartmentHeads",
+    "Departments",
+    "Mentors",
+    "MilestoneReviews",
+    "Milestones",
+    "Notifications",
+    "ProblemStatements",
+    "RefreshTokens",
+    "Resources",
+    "Settings",
+    "Students",
+    "Submissions",
+    "Teams",
+    "TicketComments",
+    "TicketEvents",
+    "Tickets",
+    "Users",
+    "mentor_departments",
+    "task_assignees",
+    "team_members",
 ]

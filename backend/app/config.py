@@ -1,13 +1,16 @@
-"""MDCP configuration from environment variables using pydantic-settings."""from pydantic import Field, validatorfrom pydantic_settings import BaseSettings, SettingsConfigDict
+"""MDCP configuration from environment variables using pydantic-settings."""
+from pydantic import Field, validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
     app_name: str = Field(default="MentorMap", description="Application name")
+    api_prefix: str = Field(default="/api/v1", description="API route prefix")
     environment: str = Field(default="development", description="Environment: development, staging, production")
-    database_url: str = Field(..., description="PostgreSQL connection URL")
-    secret_key: str = Field(..., description="Secret key for JWT signing")
+    database_url: str = Field(default="sqlite+aiosqlite:///./mdcp.db", description="PostgreSQL connection URL")
+    secret_key: str = Field(default="change-me-in-production", description="Secret key for JWT signing")
     algorithm: str = Field(default="HS256", description="JWT algorithm")
     access_token_expire_minutes: int = Field(default=15, description="Access token expiry in minutes")
     refresh_token_expire_days: int = Field(default=7, description="Refresh token expiry in days")

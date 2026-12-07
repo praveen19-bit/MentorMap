@@ -7,17 +7,25 @@ user. Never trust an ID from the URL without checking it against that scope
 
 The `get_visible_*()` functions return sets of IDs that a user is allowed to
 see based on their role and scoped permissions.
-"""from __future__ import annotations
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, or_
 from sqlalchemy.orm import selectinload
 
-from ..core.security import get_current_user
-from ..models import users, departments, students, mentors, teams, team_members, \
-    problem_statements, milestones, tasks, progress_updates, tickets, \
-    mentor_assignments, resources, announcements, notifications, submissions, \
-    audit_logs
+from ..models.mdcp_models import (
+    AuditLogs,
+    Teams as teams,
+    team_members,
+    Students as students,
+    Mentors as mentors,
+    Users as users,
+)
 
 
 async def get_visible_team_ids(db: AsyncSession, user) -> set[int]:
@@ -305,7 +313,7 @@ async def check_ticket_transition_allowed(
     valid_transitions = {
         "student": {
             ("open", "in_progress"): False,  # student cannot directly open->in_progress
-            ("open", "escalated": False,
+            ("open", "escalated"): False,
             ("in_progress", "resolved"): False,
             ("escalated", "in_progress"): True,  # student can reopen resolved
             ("escalated", "resolved"): True,
@@ -353,3 +361,25 @@ async def check_ticket_transition_allowed(
     # These checks would be more detailed in the service layer.
 
     return True, None
+
+
+async def log_audit(
+    db: AsyncSession,
+    actor_id: uuid.UUID | None,
+    action: str,
+    entity_type: str,
+    entity_id: uuid.UUID | None = None,
+    summary: dict | None = None,
+) -> None:
+    """Write an entry to the append-only audit_logs table."""
+    await db.execute(
+        AuditLogs.__table__.insert().values(
+            actor_id=actor_id,
+            action=action,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            summary=json.dumps(summary or {}),
+            created_at=datetime.now(timezone.utc),
+        )
+    )
+    await db.commit()
