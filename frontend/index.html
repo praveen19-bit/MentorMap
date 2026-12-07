@@ -178,6 +178,58 @@ kbd{font:600 12px var(--f);background:var(--track);padding:2px 8px;border-radius
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style id="ux">
+:root{--f:'Inter',system-ui,sans-serif;--fh:'Urbanist',system-ui,sans-serif;--mut:#4A5353;--bg1:#E5ECF1;--bg2:#F2EFEA;--b1:rgba(196,239,79,.3);--b2:rgba(91,168,240,.18);--b3:rgba(244,127,94,.1);--r:20px}
+[data-theme=dark]{--bg1:#0D1215;--bg2:#131A1D;--card:rgba(27,33,36,.8);--card2:rgba(42,50,54,.7);--bd:rgba(255,255,255,.08);--mut:#A9B2AE;--pop:#182024;--b1:rgba(168,216,58,.09);--b2:rgba(91,168,240,.09);--b3:rgba(244,127,94,.05)}
+body{font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.logo,.big{font-family:var(--fh);letter-spacing:-.015em}
+.bgfx i{animation-duration:120s!important}
+.card{border-radius:var(--r);box-shadow:0 1px 2px rgba(13,27,42,.05),0 14px 34px -20px rgba(13,27,42,.22)}
+*{scrollbar-width:thin!important;scrollbar-color:var(--track) transparent}
+*::-webkit-scrollbar{display:block;width:8px;height:8px}*::-webkit-scrollbar-thumb{background:var(--track);border-radius:8px}
+.nav,.nav *{scrollbar-width:none!important}.nav::-webkit-scrollbar{display:none}
+:focus-visible{outline:3px solid var(--limeD);outline-offset:2px}
+.seg[data-ui]{display:none!important}
+[data-ux]{margin-bottom:14px}
+.st{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.st .gl{font:700 11px/1 var(--f);width:16px;height:16px;border-radius:50%;display:grid;place-items:center;border:1.5px solid currentColor}
+.tt th{position:sticky;top:0;background:var(--pop);z-index:1;cursor:pointer;user-select:none}
+.tt tr.h:hover td{background:var(--chip)}
+.pw{display:block;position:relative}.pw .inp{padding-right:64px}
+.pw button{position:absolute;right:14px;bottom:12px;font-size:12px;font-weight:600}
+.stp{display:flex;margin:0;padding:0;list-style:none;counter-reset:s}
+.stp li{flex:1;position:relative;padding-top:34px;font-weight:600;font-size:13px}
+.stp li::before{content:counter(s);counter-increment:s;position:absolute;top:0;left:0;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--track);font-size:12px}
+.stp li::after{content:'';position:absolute;top:12px;left:34px;right:8px;height:2px;background:var(--track)}
+.stp li:last-child::after{display:none}
+.stp li.done::before{background:var(--limeD);color:#13171A;content:'✓'}.stp li.now::before{background:var(--ink);color:var(--on)}
+.stp li small{display:block;font-weight:400;color:var(--mut)}
+.bar{display:grid;grid-template-columns:120px 1fr 44px;gap:10px;align-items:center;margin:9px 0;font-size:13px}
+.bar i{display:block;height:10px;border-radius:6px;background:var(--track);overflow:hidden}.bar i b{display:block;height:100%;background:var(--limeD)}
+.charts{display:grid;gap:14px}
+.ft{margin:28px 0 0;display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;color:var(--mut);font-size:12px;padding-top:14px;border-top:1px solid var(--track)}
+.ft button{font-size:12px;color:inherit;text-decoration:underline}
+.auth-wrap{grid-template-columns:minmax(0,480px)}.brand{display:none}
+#land{position:fixed;inset:0;z-index:150;overflow:auto;background:linear-gradient(180deg,var(--bg1),var(--bg2));padding:24px clamp(18px,6vw,80px)}
+.l-top{display:flex;justify-content:space-between;align-items:center;max-width:1100px;margin:auto}
+.l-hero{display:grid;gap:36px;padding:8vh 0 40px;max-width:1100px;margin:auto}
+.l-hero h1{font-size:clamp(34px,6vw,58px);line-height:1.04;font-weight:600}
+.l-hero p{font-size:17px;color:var(--mut);max-width:52ch;margin:16px 0 24px}
+.l-roles{display:grid;gap:14px;max-width:1100px;margin:0 auto 40px}
+@media(min-width:760px){.l-roles{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:900px){.l-hero{grid-template-columns:1.2fr 1fr;align-items:center}.charts{grid-template-columns:1fr 1fr}}
+@media(min-width:960px){.auth-wrap{grid-template-columns:1fr 480px;gap:56px;max-width:1040px;margin:auto}.brand{display:block}.brand h2{font:600 40px/1.1 var(--fh);margin-top:28px}.brand p{color:var(--mut);margin:14px 0 26px;max-width:40ch;font-size:16px}}
+@media(min-width:1100px){body:not(.is-auth){padding-left:236px}
+.rail{width:188px;padding:10px;align-items:stretch;border-radius:var(--r)}
+.rail button{width:100%;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 12px}
+.rail button::after{content:attr(data-label);font:600 13px var(--f)}.rail hr{width:100%}}
+@media(max-width:759px){.btn,.chip,.dd-btn,.inp{min-height:44px}}
+@media(max-width:640px){.stp{flex-direction:column;gap:14px}.stp li{padding:3px 0 0 38px}.stp li::after{display:none}
+.tt tr:has(th){display:none}.tt,.tt tbody,.tt tr,.tt td{display:block;width:100%}.tt tr{padding:10px 0;border-bottom:1px solid var(--track)}
+.tt td{border:0;padding:3px 0}.tt td::before{content:attr(data-label);font-weight:600;color:var(--mut);margin-right:8px}}
+@media print{.bgfx,.rail,.hd,.ft,#land,.toast{display:none!important}body{background:#fff;padding:0!important}.card{box-shadow:none;break-inside:avoid}}
+</style>
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -249,7 +301,8 @@ function renderStateWrap(key,fn){
 /* ==================== STATE & INDIAN COLLEGE DATA ==================== */
 const S={
   theme:'light',
-  authMode:'login', // login | forgot | first_signin | app
+  token:null,
+  authMode:'login',
   user:null,
   route:'home',
   subView:null,
@@ -392,7 +445,7 @@ function palette(){
   inp.oninput=go;go();
 }
 
-/* ==================== AUTH & COMPONENT SHEET (SECTION 1) ==================== */
+/* ==================== BACKEND API + AUTH (SECTION 1) ==================== */
 async function api(path,opts={}){
   const headers={'Content-Type':'application/json',...(opts.headers||{})};
   if(S.token)headers['Authorization']='Bearer '+S.token;
@@ -571,7 +624,7 @@ function renderStudentProfile(){
   const me=S.students.find(s=>s.id===S.user.id)||S.students[0];
   return hdr('My<br>Profile',stat('user',me.id,`${me.dept} · Year ${me.year} Sec ${me.section}`))+`
   <section class="card" style="max-width:560px">
-    <form class="stack" onsubmit="event.preventDefault();const m=S.students.find(x=>x.id==='${me.id}');m.phone=this.phone.value;m.email=this.email.value;m.github=this.github.value;say('Profile updated')">
+    <form class="stack" onsubmit="event.preventDefault();const p={phone:this.phone.value,email:this.email.value,github:this.github.value};api('/students/me/profile',{method:'PATCH',body:JSON.stringify(p)}).then(u=>{Object.assign(S.students.find(x=>x.id==='${me.id}'),u);say('Profile updated')}).catch(e=>say(e.message))">
       <label class="lbl">Phone number<input name="phone" class="inp" value="${esc(me.phone)}"></label>
       <label class="lbl">Email<input name="email" type="email" class="inp" value="${esc(me.email)}"></label>
       <label class="lbl">GitHub username<input name="github" class="inp" value="${esc(me.github)}"></label>
@@ -592,7 +645,7 @@ function renderStudentTasks(){
           <div class="ch"><h2>${esc(tk.title)}</h2>${stPill(tk.status)}</div>
           <div class="mut sm">${esc(tk.id)} · Due ${esc(tk.due)}</div>
           <div class="bar"><i style="width:${tk.progress}%"></i></div>
-          <form class="stack" onsubmit="event.preventDefault();const p=Math.min(100,Math.max(0,+this.prog.value));const x=S.tasks.find(i=>i.id==='${tk.id}');x.progress=p;if(this.ev.value)x.evidence=this.ev.value;x.status=p>=100?'Pending review':'In progress';x.history.unshift('Updated to '+p+'% by '+S.user.name);say('Progress updated');render()">
+          <form class="stack" onsubmit="event.preventDefault();const p=Math.min(100,Math.max(0,+this.prog.value));api('/tasks/${tk.id}/progress',{method:'POST',body:JSON.stringify({progress:p,note:this.note.value,evidence:this.ev.value})}).then(u=>{Object.assign(S.tasks.find(i=>i.id==='${tk.id}'),u);say('Progress updated');render()}).catch(e=>say(e.message))">
             <label class="lbl">Progress (%)<input name="prog" type="number" min="0" max="100" class="inp" value="${tk.progress}"></label>
             <label class="lbl">Progress note<textarea name="note" class="inp" placeholder="What did you complete?"></textarea></label>
             <label class="lbl">Evidence upload<input name="ev" class="inp" value="${esc(tk.evidence)}" placeholder="screenshot.png or build.apk"></label>
@@ -625,7 +678,7 @@ function renderStudentTickets(){
           <div class="mut sm">${esc(t.id)} · ${esc(t.category)} · Priority: ${esc(t.priority)}</div>
           <p>${esc(t.desc)}</p>
           ${t.image?`<span class="tag">Attachment: ${esc(t.image)}</span>`:''}
-          ${t.status==='Resolved'?`<button class="btn" onclick="const x=S.tickets.find(i=>i.id==='${t.id}');x.status='Closed';x.timeline.push('Confirmed resolved by '+S.user.name);say('Ticket closed');render()">Confirm resolved</button>`:''}
+          ${t.status==='Resolved'?`<button class="btn" onclick="api('/tickets/${t.id}/confirm',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${t.id}'),u);say('Ticket closed');render()}).catch(e=>say(e.message))">Confirm resolved</button>`:''}
         </section>
         <section class="card stack"><div class="ch"><h2>Timeline</h2></div><div class="timeline">${t.timeline.map(x=>`<div class="tl-item sm">${esc(x)}</div>`).join('')}</div></section>
       </div>
@@ -638,7 +691,7 @@ function renderStudentTickets(){
   renderStateWrap('st_tck',()=>`<div class="grid2">${list.map(t=>`<article class="card stack" style="cursor:pointer" onclick="S.subView={type:'ticket',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · ${esc(t.category)}</span>${stPill(t.status)}</div><h3 style="font-size:18px;font-weight:500">${esc(t.title)}</h3><div class="mut sm">Priority: ${esc(t.priority)}</div></article>`).join('')||'<div class="card empty">No tickets in this status.</div>'}</div>`);
 }
 function openCreateTicketModal(){
-  modal('Create support ticket','Raised directly to your mentor.',`<form class="stack" onsubmit="event.preventDefault();const id='TCK-'+(220+S.tickets.length);S.tickets.unshift({id,teamId:myTeam().id,title:this.title.value,category:this.cat.value,priority:this.prio.value,status:'Open',createdBy:S.user.name,assignedTo:myMentor(myTeam()).name,image:this.img.value,desc:this.desc.value,timeline:['Opened by '+S.user.name+' · just now']});closeAll();say('Ticket '+id+' created');render()">
+  modal('Create support ticket','Raised directly to your mentor.',`<form class="stack" onsubmit="event.preventDefault();api('/tickets',{method:'POST',body:JSON.stringify({teamId:myTeam().id,title:this.title.value,category:this.cat.value,priority:this.prio.value,desc:this.desc.value,image:this.img.value})}).then(t=>{S.tickets.unshift(t);closeAll();say('Ticket '+t.id+' created');render()}).catch(e=>say(e.message))">
     <label class="lbl">Title<input name="title" class="inp" required placeholder="Brief summary"></label>
     <div class="fl"><label class="lbl">Category<select name="cat" class="inp"><option>Mobile SDK</option><option>API / Backend</option><option>Hardware / Lab</option><option>Deployment</option></select></label>
     <label class="lbl">Priority<select name="prio" class="inp"><option>Low</option><option>Medium</option><option>High</option></select></label></div>
@@ -650,7 +703,7 @@ function openCreateTicketModal(){
 }
 
 function openAddResourceModal(){
-  modal('Add resource','Publish to students.',`<form class="stack" onsubmit="event.preventDefault();S.resources.unshift({id:'RES-'+Date.now(),title:this.t.value,category:this.c.value,stage:this.s.value,url:this.u.value,by:S.user.name});closeAll();say('Resource published');render()"><label class="lbl">Title<input name="t" class="inp" required></label><label class="lbl">Category<select name="c" class="inp"><option>Mobile SDK</option><option>API / Backend</option><option>Architecture</option><option>Deployment</option></select></label><label class="lbl">Stage<select name="s" class="inp"><option>Foundation</option><option>UI & State</option><option>Backend & API</option><option>Testing & Release</option></select></label><label class="lbl">URL<input name="u" class="inp" value="https://"></label><div class="fa"><button class="btn" type="submit">Publish</button></div></form>`);
+  modal('Add resource','Publish to students.',`<form class="stack" onsubmit="event.preventDefault();api('/resources',{method:'POST',body:JSON.stringify({title:this.t.value,category:this.c.value,stage:this.s.value,url:this.u.value})}).then(r=>{S.resources.unshift(r);closeAll();say('Resource published');render()}).catch(e=>say(e.message))"><label class="lbl">Title<input name="t" class="inp" required></label><label class="lbl">Category<select name="c" class="inp"><option>Mobile SDK</option><option>API / Backend</option><option>Architecture</option><option>Deployment</option></select></label><label class="lbl">Stage<select name="s" class="inp"><option>Foundation</option><option>UI & State</option><option>Backend & API</option><option>Testing & Release</option></select></label><label class="lbl">URL<input name="u" class="inp" value="https://"></label><div class="fa"><button class="btn" type="submit">Publish</button></div></form>`);
 }
 function setResCat(v){S.resourceCat=v;render();}
 function setResStage(v){S.resourceStage=v;render();}
@@ -669,7 +722,7 @@ function renderStudentSubmissions(){
   <div class="grid2">
     <section class="card stack">
       <div class="ch"><h2>Deliverables checklist</h2>${stPill(sub.status)}</div>
-      <form class="stack" onsubmit="event.preventDefault();const tm=myTeam();tm.submission.githubUrl=this.gh.value;tm.submission.source=this.c1.checked;tm.submission.apk=this.c2.checked;tm.submission.aab=this.c3.checked;tm.submission.docs=this.c4.checked;tm.submission.demo=this.c5.checked;tm.submission.status='Submitted';say('Submission updated');render()">
+      <form class="stack" onsubmit="event.preventDefault();const p={githubUrl:this.gh.value,source:this.c1.checked,apk:this.c2.checked,aab:this.c3.checked,docs:this.c4.checked,demo:this.c5.checked};api('/submissions/${tm.id}',{method:'PUT',body:JSON.stringify(p)}).then(u=>{myTeam().submission=u;say('Submission updated');render()}).catch(e=>say(e.message))">
         <label class="lbl">GitHub repository URL<input name="gh" class="inp" value="${esc(sub.githubUrl)}"></label>
         <label class="row"><input type="checkbox" name="c1" ${sub.source?'checked':''}> Source link verified</label>
         <label class="row"><input type="checkbox" name="c2" ${sub.apk?'checked':''}> Release APK uploaded</label>
@@ -686,7 +739,7 @@ function renderStudentSubmissions(){
 function renderNotifications(){
   return hdr('Notifications<br>& Settings',stat('bell',S.notifications.filter(n=>n.unread).length,'Unread'))+`
   <div class="grid2">
-    <section class="card stack"><div class="ch"><h2>Notifications</h2><button class="btn s g" onclick="S.notifications.forEach(n=>n.unread=false);say('All marked read');render()">Mark all read</button></div>
+    <section class="card stack"><div class="ch"><h2>Notifications</h2><button class="btn s g" onclick="api('/notifications/read-all',{method:'POST'}).then(()=>{S.notifications.forEach(n=>n.unread=false);say('All marked read');render()}).catch(e=>say(e.message))">Mark all read</button></div>
       ${S.notifications.map(n=>`<div class="act">${av('NT')}<div><b>${esc(n.text)}</b><span class="mut sm">${esc(n.time)} · ${n.unread?'Unread':'Read'}</span></div></div>`).join('')}
     </section>
     <section class="card stack"><div class="ch"><h2>Settings</h2></div>
@@ -699,7 +752,7 @@ function renderNotifications(){
 function renderStudentMore(){
   return hdr('More<br>Options',stat('folder','6','Quick sections'))+`
   <div class="grid2">
-    ${[['team','My team (4 members)'],['brief','Project brief'],['submissions','Submissions & checklist'],['profile','My profile'],['notifications','Notifications & settings'],['components','Component sheet']].map(([id,lbl])=>`<button class="card row bt" style="text-align:left" onclick="go('${id}')"><span style="font-size:18px;font-weight:500">${lbl}</span>${ic('arr')}</button>`).join('')}
+    ${[['team','My team (4 members)'],['brief','Project brief'],['submissions','Submissions & checklist'],['profile','My profile'],['notifications','Notifications & settings']].map(([id,lbl])=>`<button class="card row bt" style="text-align:left" onclick="go('${id}')"><span style="font-size:18px;font-weight:500">${lbl}</span>${ic('arr')}</button>`).join('')}
   </div>`;
 }
 
@@ -719,7 +772,7 @@ function renderMentorDashboard(){
 }
 function openMentorTaskModal(){
   const teams=mentorTeams(),studs=S.students.filter(s=>teams.some(t=>t.id===s.teamId));
-  modal('Create task (multiple assignees)','Assign work to one or more students.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=asg]:checked')].map(x=>x.value);S.tasks.unshift({id:'TSK-'+(410+S.tasks.length),teamId:this.tm.value,title:this.title.value,due:this.due.value,status:'In progress',progress:0,assignees:sel,evidence:'',comments:[],history:['Created by '+S.user.name]});closeAll();say('Task assigned to '+sel.length+' student(s)');render()">
+  modal('Create task (multiple assignees)','Assign work to one or more students.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=asg]:checked')].map(x=>x.value);api('/tasks',{method:'POST',body:JSON.stringify({teamId:this.tm.value,title:this.title.value,due:this.due.value,assignees:sel})}).then(tk=>{S.tasks.unshift(tk);closeAll();say('Task assigned to '+sel.length+' student(s)');render()}).catch(e=>say(e.message))">
     <label class="lbl">Team<select name="tm" class="inp">${teams.map(t=>`<option value="${t.id}">${esc(t.id)} · ${esc(t.name)}</option>`).join('')}</select></label>
     <label class="lbl">Task title<input name="title" class="inp" required></label>
     <label class="lbl">Due date<input name="due" type="date" class="inp" value="2026-12-12"></label>
@@ -745,7 +798,7 @@ function renderMentorTeams(){
       ${tab==='members'?members.map(m=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(m.name)}</b> <span class="mut sm">${esc(m.id)}</span></div><div class="row"><span class="tag">${esc(m.roleInTeam)}</span><button class="btn s g" onclick="S.subView={type:'student',id:'${m.id}'};render()">Student detail</button></div></div>`).join(''):''}
       ${tab==='brief'?`<div><b>${esc(myProblem(tm).title)}</b><p style="margin-top:6px">${esc(myProblem(tm).problem)}</p><p class="mut sm" style="margin-top:6px">${esc(myProblem(tm).solution)}</p></div>`:''}
       ${tab==='tasks'?`<div class="row bt"><b>Tasks</b><button class="btn s" onclick="openMentorTaskModal()">${ic('plus')}Add</button></div>`+tks.map(t=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(t.title)}</b><div class="mut sm">Due ${esc(t.due)} · ${t.progress}%</div></div>${stPill(t.status)}</div>`).join(''):''}
-      ${tab==='progress'?tks.map(t=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(t.title)} (${t.progress}%)</b><div>${stPill(t.status)}</div></div><div class="row"><button class="btn s" onclick="S.tasks.find(i=>i.id==='${t.id}').status='Completed';say('Approved');render()">Approve</button><button class="btn s g" onclick="S.tasks.find(i=>i.id==='${t.id}').status='Changes requested';say('Requested changes');render()">Request changes</button><button class="btn s d" onclick="S.tasks.find(i=>i.id==='${t.id}').status='Rejected';say('Rejected');render()">Reject</button></div></div>`).join(''):''}
+      ${tab==='progress'?tks.map(t=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(t.title)} (${t.progress}%)</b><div>${stPill(t.status)}</div></div><div class="row"><button class="btn s" onclick="api('/tasks/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'approve'})}).then(u=>{Object.assign(S.tasks.find(i=>i.id==='${t.id}'),u);say('Approved');render()}).catch(e=>say(e.message))">Approve</button><button class="btn s g" onclick="api('/tasks/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'request_changes'})}).then(u=>{Object.assign(S.tasks.find(i=>i.id==='${t.id}'),u);say('Requested changes');render()}).catch(e=>say(e.message))">Request changes</button><button class="btn s d" onclick="api('/tasks/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'reject'})}).then(u=>{Object.assign(S.tasks.find(i=>i.id==='${t.id}'),u);say('Rejected');render()}).catch(e=>say(e.message))">Reject</button></div></div>`).join(''):''}
       ${tab==='tickets'?tcks.map(t=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(t.title)}</b><div class="mut sm">${esc(t.id)}</div></div>${stPill(t.status)}</div>`).join(''):''}
       ${tab==='repository'?`<div>GitHub: <a href="${esc(tm.github)}" target="_blank">${esc(tm.github)}</a></div><div>Submission: ${stPill(tm.submission.status)}</div>`:''}
     </section></div>`;
@@ -754,15 +807,15 @@ function renderMentorTeams(){
   renderStateWrap('mnt_teams',()=>`<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Milestone</th><th>Progress</th><th>Status</th><th></th></tr>${teams.map(t=>`<tr class="h"><td><b>${esc(t.id)} · ${esc(t.name)}</b></td><td>${esc(t.dept)}</td><td>${esc(t.milestone)}</td><td>${t.progress}%</td><td>${stPill(t.status)}</td><td class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};render()">Open</button></td></tr>`).join('')}</table></section>`);
 }
 function openTicketCommentModal(tid){
-  modal('Comment on '+tid,'',`<form class="stack" onsubmit="event.preventDefault();S.tickets.find(i=>i.id==='${esc(tid)}').timeline.push('Comment: '+this.c.value);closeAll();say('Comment posted');render()"><textarea name="c" class="inp" required placeholder="Write a comment for the team..."></textarea><div class="fa"><button class="btn" type="submit">Post</button></div></form>`);
+  modal('Comment on '+tid,'',`<form class="stack" onsubmit="event.preventDefault();api('/tickets/${esc(tid)}/comments',{method:'POST',body:JSON.stringify({text:this.c.value})}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${esc(tid)}'),u);closeAll();say('Comment posted');render()}).catch(e=>say(e.message))"><textarea name="c" class="inp" required placeholder="Write a comment for the team..."></textarea><div class="fa"><button class="btn" type="submit">Post</button></div></form>`);
 }
 function renderMentorTickets(){
   const ids=new Set(mentorTeams().map(t=>t.id)),list=S.tickets.filter(t=>ids.has(t.teamId));
-  return hdr('Ticket<br>Queue',stat('inbox',list.length,'Tickets'))+`<div class="grid2">${list.map(t=>`<article class="card stack"><div class="row bt"><span class="mut sm">${esc(t.id)} · ${esc(t.teamId)}</span>${stPill(t.status)}</div><h3 style="font-size:18px;font-weight:500">${esc(t.title)}</h3><p class="mut sm">${esc(t.desc)}</p><div class="row"><button class="btn s" onclick="S.tickets.find(i=>i.id==='${t.id}').status='Resolved';say('Resolved');render()">Resolve</button><button class="btn s d" onclick="S.tickets.find(i=>i.id==='${t.id}').status='Escalated';say('Escalated');render()">Escalate</button><button class="btn s g" onclick="openTicketCommentModal('${t.id}')">Comment</button></div></article>`).join('')}</div>`;
+  return hdr('Ticket<br>Queue',stat('inbox',list.length,'Tickets'))+`<div class="grid2">${list.map(t=>`<article class="card stack"><div class="row bt"><span class="mut sm">${esc(t.id)} · ${esc(t.teamId)}</span>${stPill(t.status)}</div><h3 style="font-size:18px;font-weight:500">${esc(t.title)}</h3><p class="mut sm">${esc(t.desc)}</p><div class="row"><button class="btn s" onclick="api('/tickets/${t.id}/resolve',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${t.id}'),u);say('Resolved');render()}).catch(e=>say(e.message))">Resolve</button><button class="btn s d" onclick="api('/tickets/${t.id}/escalate',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${t.id}'),u);say('Escalated');render()}).catch(e=>say(e.message))">Escalate</button><button class="btn s g" onclick="openTicketCommentModal('${t.id}')">Comment</button></div></article>`).join('')}</div>`;
 }
 function renderMentorSubmissions(){
   const teams=mentorTeams();
-  return hdr('Submission<br>Reviews',stat('up',teams.length,'Teams'))+`<div class="grid2">${teams.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.name)}</b>${stPill(t.submission.status)}</div><div class="mut sm">${esc(t.submission.githubUrl||'No repository URL')}</div><div class="row"><button class="btn s" onclick="S.teams.find(x=>x.id==='${t.id}').submission.status='Accepted';say('Accepted');render()">Accept</button><button class="btn s g" onclick="S.teams.find(x=>x.id==='${t.id}').submission.status='Changes requested';say('Requested changes');render()">Request changes</button><button class="btn s d" onclick="S.teams.find(x=>x.id==='${t.id}').submission.status='Rejected';say('Rejected');render()">Reject</button></div></article>`).join('')}</div>`;
+  return hdr('Submission<br>Reviews',stat('up',teams.length,'Teams'))+`<div class="grid2">${teams.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.name)}</b>${stPill(t.submission.status)}</div><div class="mut sm">${esc(t.submission.githubUrl||'No repository URL')}</div><div class="row"><button class="btn s" onclick="api('/submissions/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'accept'})}).then(u=>{S.teams.find(x=>x.id==='${t.id}').submission=u;say('Accepted');render()}).catch(e=>say(e.message))">Accept</button><button class="btn s g" onclick="api('/submissions/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'changes_requested'})}).then(u=>{S.teams.find(x=>x.id==='${t.id}').submission=u;say('Requested changes');render()}).catch(e=>say(e.message))">Request changes</button><button class="btn s d" onclick="api('/submissions/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'reject'})}).then(u=>{S.teams.find(x=>x.id==='${t.id}').submission=u;say('Rejected');render()}).catch(e=>say(e.message))">Reject</button></div></article>`).join('')}</div>`;
 }
 
 /* ==================== ADMIN (SECTIONS 5 & 6) ==================== */
@@ -792,8 +845,8 @@ function renderAdminStudents(){
 }
 function openAddStudentModal(editId){
   const s=editId?S.students.find(x=>x.id===editId):{id:'',name:'',email:'',phone:'',dept:'CSE',year:3,section:'A'};
-  modal(editId?'Edit student':'Add student','Student profile & department assignment.',`<form class="stack" onsubmit="event.preventDefault();const obj={id:this.id.value,name:this.name.value,email:this.email.value,phone:this.phone.value,dept:this.dept.value,year:+this.year.value,section:this.sec.value,teamId:'${s.teamId||''}',roleInTeam:'${s.roleInTeam||'Unassigned'}',github:''};if('${editId||''}'){Object.assign(S.students.find(x=>x.id==='${editId||''}'),obj)}else{S.students.unshift(obj)}closeAll();say('Student saved');render()">
-    <div class="fl"><label class="lbl">USN / ID<input name="id" class="inp" value="${esc(s.id)}" required></label><label class="lbl">Full name<input name="name" class="inp" value="${esc(s.name)}" required></label><label class="lbl">Email<input name="email" type="email" class="inp" value="${esc(s.email)}" required></label><label class="lbl">Phone<input name="phone" class="inp" value="${esc(s.phone)}"></label><label class="lbl">Dept<select name="dept" class="inp">${['CSE','IT','ECE','AIDS'].map(d=>`<option ${s.dept===d?'selected':''}>${d}</option>`).join('')}</select></label><label class="lbl">Year<input name="year" type="number" min="1" max="4" class="inp" value="${s.year}"></label></div>
+  modal(editId?'Edit student':'Add student','Student profile & department assignment.',`<form class="stack" onsubmit="event.preventDefault();const p={id:this.id.value,name:this.name.value,email:this.email.value,phone:this.phone.value,dept:this.dept.value,year:+this.year.value,section:this.sec.value};('${editId||''}'?api('/students/${editId||''}',{method:'PATCH',body:JSON.stringify(p)}):api('/students',{method:'POST',body:JSON.stringify(p)})).then(async()=>{await hydrateWorkspace();closeAll();say('Student saved');render()}).catch(e=>say(e.message))">
+    <div class="fl"><label class="lbl">USN / ID<input name="id" class="inp" value="${esc(s.id)}" ${editId?'readonly':''} required></label><label class="lbl">Full name<input name="name" class="inp" value="${esc(s.name)}" required></label><label class="lbl">Email<input name="email" type="email" class="inp" value="${esc(s.email)}" required></label><label class="lbl">Phone<input name="phone" class="inp" value="${esc(s.phone)}"></label><label class="lbl">Dept<select name="dept" class="inp">${['CSE','IT','ECE','AIDS'].map(d=>`<option ${s.dept===d?'selected':''}>${d}</option>`).join('')}</select></label><label class="lbl">Year<input name="year" type="number" min="1" max="4" class="inp" value="${s.year}"></label></div>
     <label class="lbl">Section<input name="sec" class="inp" value="${esc(s.section)}"></label>
     <div class="fa"><button class="btn" type="submit">Save</button></div>
   </form>`);
@@ -802,9 +855,9 @@ function openImportModal(){
   modal('Import Students (Step 1 of 3: Upload)','Upload Excel or CSV roster.',`<div class="stack"><div class="dropzone" data-drop="import"><input type="file" hidden accept=".csv,.xlsx,.xls">${ic('up')}<div style="margin-top:8px;font-weight:500">Drag & drop Excel/CSV file here, or click to browse</div><div class="mut sm" style="margin-top:4px">Supports .csv, .xlsx up to ${S.settings.maxUploadMb} MB</div></div><button class="btn" onclick="openImportStep2()">Validate sample CSV →</button></div>`);
 }
 function openImportStep2(){
-  modal('Import Students (Step 2 of 3: Row-level errors)','Review validation results before confirming.',`<div class="stack"><span class="pill">2 valid · 1 row error</span><div class="wrap"><table class="tt"><tr><th>Row</th><th>ID</th><th>Name</th><th>Result</th></tr><tr><td>1</td><td>1RV23CS110</td><td>Siddharth Rao</td><td>${stPill('Active')}</td></tr><tr><td>2</td><td>1RV23CS111</td><td>Neha Gupta</td><td>${stPill('Active')}</td></tr><tr><td>3</td><td>1RV23CS014</td><td>Aarav Sharma</td><td>${stPill('Rejected')}</td></tr></table></div><div class="fa"><button class="btn g" onclick="openImportModal()">← Back</button><button class="btn" onclick="S.students.unshift({id:'1RV23CS110',name:'Siddharth Rao',email:'siddharth.r@rvce.edu.in',phone:'+91 98450 00111',dept:'CSE',year:3,section:'C',teamId:'',roleInTeam:'Unassigned',github:''});S.students.unshift({id:'1RV23CS111',name:'Neha Gupta',email:'neha.g@rvce.edu.in',phone:'+91 98450 00222',dept:'CSE',year:3,section:'C',teamId:'',roleInTeam:'Unassigned',github:''});closeAll();say('Imported 2 valid students');render()">Confirm 2 valid rows →</button></div></div>`);
+  modal('Import Students (Step 2 of 3: Row-level errors)','Review validation results before confirming.',`<div class="stack"><span class="pill">2 valid · 1 row error</span><div class="wrap"><table class="tt"><tr><th>Row</th><th>ID</th><th>Name</th><th>Result</th></tr><tr><td>1</td><td>1RV23CS110</td><td>Siddharth Rao</td><td>${stPill('Active')}</td></tr><tr><td>2</td><td>1RV23CS111</td><td>Neha Gupta</td><td>${stPill('Active')}</td></tr><tr><td>3</td><td>1RV23CS014</td><td>Aarav Sharma</td><td>${stPill('Rejected')}</td></tr></table></div><div class="fa"><button class="btn g" onclick="openImportModal()">← Back</button><button class="btn" onclick="Promise.all([api('/students',{method:'POST',body:JSON.stringify({id:'1RV23CS110',name:'Siddharth Rao',email:'siddharth.r@rvce.edu.in',phone:'+91 98450 00111',dept:'CSE',year:3,section:'C'})}),api('/students',{method:'POST',body:JSON.stringify({id:'1RV23CS111',name:'Neha Gupta',email:'neha.g@rvce.edu.in',phone:'+91 98450 00222',dept:'CSE',year:3,section:'C'})})]).then(async()=>{await hydrateWorkspace();closeAll();say('Imported 2 valid students');render()}).catch(e=>say(e.message))">Confirm 2 valid rows →</button></div></div>`);
 }
-function setDeptHead(did,name){S.departments.find(x=>x.id===did).head=name;say('Head updated');render();}
+function setDeptHead(did,name){api(`/departments/${did}/head`,{method:'PATCH',body:JSON.stringify({head:name})}).then(()=>{S.departments.find(x=>x.id===did).head=name;say('Head updated');render()}).catch(e=>say(e.message));}
 function renderAdminMentorsDepts(){
   const heads=['Dr. Meenakshi Sundaram','Dr. Arvind Kulkarni','Prof. S. Balasubramanian','Dr. Nandini Deshpande'];
   return hdr('Mentors &<br>Departments',stat('shield',S.mentors.length,'Mentors')+stat('folder',S.departments.length,'Departments'))+`
@@ -818,7 +871,7 @@ function renderAdminTeams(){
   `<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th></tr>${S.teams.map(t=>`<tr class="h"><td><b>${esc(t.id)} · ${esc(t.name)}</b></td><td>${esc(t.dept)}</td><td>${esc(myMentor(t).name)}</td><td>${esc(t.milestone)}</td><td>${t.progress}%</td><td>${stPill(t.status)}</td></tr>`).join('')}</table></section>`;
 }
 function openCreateTeamModal(){
-  modal('Create team','Up to 4 students; duplicate team membership is blocked.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=st]:checked')].map(x=>x.value);const err=$('#tm-err');if(!sel.length||sel.length>4){err.textContent='Select 1 to 4 students.';err.style.display='inline-block';return;}const dup=sel.find(id=>S.students.find(s=>s.id===id)?.teamId);if(dup){err.textContent='Duplicate error: Student '+dup+' is already in an active team!';err.style.display='inline-block';return;}const tid='T-'+(310+S.teams.length);S.teams.unshift({id:tid,name:this.name.value,dept:this.dept.value,mentorId:this.mnt.value,problemId:this.ps.value,milestone:'Problem & Wireframes',progress:0,status:'Active',whatsapp:'#',github:'#',submission:{githubUrl:'',source:false,apk:false,aab:false,docs:false,demo:false,status:'Missing',feedback:''}});sel.forEach((id,i)=>{const s=S.students.find(x=>x.id===id);s.teamId=tid;s.roleInTeam=i===0?'Leader':'Member'});closeAll();say('Team '+tid+' created');render()">
+  modal('Create team','Up to 4 students; duplicate team membership is blocked.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=st]:checked')].map(x=>x.value);const err=$('#tm-err');if(!sel.length||sel.length>4){err.textContent='Select 1 to 4 students.';err.style.display='inline-block';return;}api('/teams',{method:'POST',body:JSON.stringify({name:this.name.value,dept:this.dept.value,mentorId:this.mnt.value,problemId:this.ps.value,student_ids:sel})}).then(async tm=>{await hydrateWorkspace();closeAll();say('Team '+tm.id+' created');render()}).catch(e=>{err.textContent=e.message;err.style.display='inline-block'})">
     <span id="tm-err" class="pill" style="display:none"></span>
     <div class="fl"><label class="lbl">Team name<input name="name" class="inp" required></label><label class="lbl">Department<select name="dept" class="inp"><option>CSE</option><option>IT</option><option>ECE</option><option>AIDS</option></select></label><label class="lbl">Mentor<select name="mnt" class="inp">${S.mentors.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label class="lbl">Problem<select name="ps" class="inp">${S.problems.map(p=>`<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select></label></div>
     <div><span class="lbl">Select up to 4 students (first = Leader)</span><div class="grid2" style="margin-top:6px">${S.students.map(s=>`<label class="row sm"><input type="checkbox" name="st" value="${s.id}"> ${esc(s.name)} ${s.teamId?'('+esc(s.teamId)+')':'(Free)'}</label>`).join('')}</div></div>
@@ -831,7 +884,7 @@ function renderAdminProblems(){
 }
 function openProblemModal(pid){
   const p=pid?S.problems.find(x=>x.id===pid):{id:'PS-0'+(S.problems.length+1),title:'',context:'',problem:'',target:'',solution:'',outcome:'',features:''};
-  modal(pid?'Edit problem statement':'New problem statement','Define project scope for teams.',`<form class="stack" onsubmit="event.preventDefault();const obj={id:'${p.id}',title:this.t.value,context:this.c.value,problem:this.p.value,target:this.tg.value,solution:this.s.value,outcome:this.o.value,features:this.f.value};if('${pid||''}'){Object.assign(S.problems.find(x=>x.id==='${pid||''}'),obj)}else{S.problems.unshift(obj)}closeAll();say('Saved');render()">
+  modal(pid?'Edit problem statement':'New problem statement','Define project scope for teams.',`<form class="stack" onsubmit="event.preventDefault();const obj={title:this.t.value,context:this.c.value,problem:this.p.value,target:this.tg.value,solution:this.s.value,outcome:this.o.value,features:this.f.value};('${pid||''}'?api('/problems/${pid||''}',{method:'PATCH',body:JSON.stringify(obj)}):api('/problems',{method:'POST',body:JSON.stringify(obj)})).then(async()=>{await hydrateWorkspace();closeAll();say('Saved');render()}).catch(e=>say(e.message))">
     <label class="lbl">Title<input name="t" class="inp" value="${esc(p.title)}" required></label>
     <label class="lbl">Context<textarea name="c" class="inp">${esc(p.context)}</textarea></label>
     <label class="lbl">Problem<textarea name="p" class="inp" required>${esc(p.problem)}</textarea></label>
@@ -848,7 +901,7 @@ function renderAdminMonitoring(){
   <div class="stack">
     <section class="card stack"><div class="ch"><h2>Milestone weight settings</h2><span class="pill ${w===100?'g':''}">Total: ${w}%</span></div>
       <div class="grid2">${S.milestones.map((m,i)=>`<label class="lbl">${esc(m.name)}<input type="number" class="inp" value="${m.weight}" onchange="S.milestones[${i}].weight=+this.value;render()"></label>`).join('')}</div>
-      <div><button class="btn s" onclick="if(S.milestones.reduce((a,b)=>a+b.weight,0)!==100){say('Weights must sum to 100%');return;}say('Weights saved')">Save weights</button></div>
+      <div><button class="btn s" onclick="api('/milestones',{method:'PUT',body:JSON.stringify({milestones:S.milestones})}).then(()=>say('Weights saved')).catch(e=>say(e.message))">Save weights</button></div>
     </section>
     <section class="card stack"><div class="ch"><h2>Overdue & At-Risk Flags</h2></div>
       ${S.teams.filter(t=>t.status==='At risk').map(t=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(t.id)} · ${esc(t.name)}</b><div class="mut sm">${esc(t.milestone)} · ${t.progress}%</div></div>${stPill('At risk')}</div>`).join('')}
@@ -856,14 +909,14 @@ function renderAdminMonitoring(){
     </section>
   </div>`;
 }
-function setTckAssignee(tid,name){S.tickets.find(x=>x.id===tid).assignedTo=name;say('Reassigned');render();}
+function setTckAssignee(tid,name){api(`/tickets/${tid}/reassign`,{method:'POST',body:JSON.stringify({assignedTo:name})}).then(u=>{Object.assign(S.tickets.find(x=>x.id===tid),u);say('Reassigned');render()}).catch(e=>say(e.message));}
 function renderAdminTickets(){
   const assignees=[...S.mentors.map(m=>m.name),'Dr. Meenakshi Sundaram'];
   return hdr('Ticket<br>Administration',stat('inbox',S.tickets.length,'All tickets'))+`
-  <div class="grid2">${S.tickets.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.title)}</b>${stPill(t.status)}</div><div class="mut sm">Team ${esc(t.teamId)} · Assigned: ${esc(t.assignedTo)}</div><div class="row">${dd('Assignee',t.assignedTo,assignees,`((v)=>setTckAssignee('${t.id}',v))`)}<button class="btn s d" onclick="S.tickets.find(x=>x.id==='${t.id}').status='Escalated';say('Escalated');render()">Escalate</button></div></article>`).join('')}</div>`;
+  <div class="grid2">${S.tickets.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.title)}</b>${stPill(t.status)}</div><div class="mut sm">Team ${esc(t.teamId)} · Assigned: ${esc(t.assignedTo)}</div><div class="row">${dd('Assignee',t.assignedTo,assignees,`((v)=>setTckAssignee('${t.id}',v))`)}<button class="btn s d" onclick="api('/tickets/${t.id}/escalate',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Escalated');render()}).catch(e=>say(e.message))">Escalate</button></div></article>`).join('')}</div>`;
 }
 function openNewAnnouncementModal(){
-  modal('New announcement','Target by role or department.',`<form class="stack" onsubmit="event.preventDefault();S.announcements.unshift({id:'ANN-'+Date.now(),title:this.t.value,body:this.b.value,audience:this.a.value,at:'Just now',by:S.user.name});closeAll();say('Published');render()"><label class="lbl">Title<input name="t" class="inp" required></label><label class="lbl">Audience<select name="a" class="inp"><option>All</option><option>Role: Student</option><option>Role: Mentor</option><option>Department: CSE</option></select></label><label class="lbl">Message<textarea name="b" class="inp" required></textarea></label><div class="fa"><button class="btn" type="submit">Publish</button></div></form>`);
+  modal('New announcement','Target by role or department.',`<form class="stack" onsubmit="event.preventDefault();api('/announcements',{method:'POST',body:JSON.stringify({title:this.t.value,body:this.b.value,audience:this.a.value})}).then(a=>{S.announcements.unshift(a);closeAll();say('Published');render()}).catch(e=>say(e.message))"><label class="lbl">Title<input name="t" class="inp" required></label><label class="lbl">Audience<select name="a" class="inp"><option>All</option><option>Role: Student</option><option>Role: Mentor</option><option>Department: CSE</option></select></label><label class="lbl">Message<textarea name="b" class="inp" required></textarea></label><div class="fa"><button class="btn" type="submit">Publish</button></div></form>`);
 }
 function renderAdminContent(){
   return hdr('Resources &<br>Announcements',stat('bell',S.announcements.length,'Announcements'),`<button class="btn" onclick="openNewAnnouncementModal()">${ic('plus')}New announcement</button>`)+
@@ -878,7 +931,7 @@ function renderReportsAndAudit(dept=null){
 }
 function renderAdminSettings(){
   return hdr('Portal<br>Settings',stat('gear','4 roles','Student, Mentor, HOD, Admin'))+`
-  <section class="card" style="max-width:560px"><form class="stack" onsubmit="event.preventDefault();S.settings.allowedTypes=this.ft.value;S.settings.maxUploadMb=+this.mb.value;S.settings.teamSize=+this.ts.value;say('Settings saved')">
+  <section class="card" style="max-width:560px"><form class="stack" onsubmit="event.preventDefault();const p={allowedTypes:this.ft.value,maxUploadMb:+this.mb.value,teamSize:+this.ts.value};api('/settings',{method:'PUT',body:JSON.stringify(p)}).then(s=>{S.settings=s;say('Settings saved')}).catch(e=>say(e.message))">
     <label class="lbl">Allowed file types<input name="ft" class="inp" value="${esc(S.settings.allowedTypes)}"></label>
     <div class="fl"><label class="lbl">Max upload (MB)<input name="mb" type="number" class="inp" value="${S.settings.maxUploadMb}"></label><label class="lbl">Team size<input name="ts" type="number" class="inp" value="${S.settings.teamSize}"></label></div>
     <div class="fa"><button class="btn" type="submit">Save settings</button></div>
@@ -891,15 +944,15 @@ function renderDeptHeadOverview(){
   return hdr(`${esc(dept)}<br>Department`,stat('folder',teams.length,`${dept} Teams`)+stat('users',mentors.length,`${dept} Mentors`)+stat('bolt',escT.length,'Escalated tickets','<span class="pill">Action</span>'),`<button class="btn" onclick="exportCsv('teams')">${ic('dl')}Export ${esc(dept)} CSV</button>`)+`
   <div class="grid2">
     <section class="card wrap"><div class="ch"><h2>${esc(dept)} Teams & Progress</h2></div><table class="tt"><tr><th>Team</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th></tr>${teams.map(t=>`<tr><td><b>${esc(t.id)} · ${esc(t.name)}</b></td><td>${esc(myMentor(t).name)}</td><td>${esc(t.milestone)}</td><td>${t.progress}%</td><td>${stPill(t.status)}</td></tr>`).join('')}</table></section>
-    <section class="card stack"><div class="ch"><h2>Escalated Tickets</h2></div>${escT.map(t=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(t.id)} · ${esc(t.title)}</b><div class="mut sm">${esc(t.desc)}</div></div><div class="row"><button class="btn s g" onclick="S.tickets.find(x=>x.id==='${t.id}').assignedTo='Dr. Kavitha Subramanian';say('Reassigned');render()">Reassign</button><button class="btn s" onclick="S.tickets.find(x=>x.id==='${t.id}').status='Resolved';say('Resolved');render()">Resolve</button></div></div>`).join('')||'<div class="empty sm">No escalated tickets.</div>'}</section>
+    <section class="card stack"><div class="ch"><h2>Escalated Tickets</h2></div>${escT.map(t=>`<div class="row bt" style="border-top:1px solid var(--track);padding-top:10px"><div><b>${esc(t.id)} · ${esc(t.title)}</b><div class="mut sm">${esc(t.desc)}</div></div><div class="row"><button class="btn s g" onclick="api('/tickets/${t.id}/reassign',{method:'POST',body:JSON.stringify({assignedTo:'Dr. Kavitha Subramanian'})}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Reassigned');render()}).catch(e=>say(e.message))">Reassign</button><button class="btn s" onclick="api('/tickets/${t.id}/resolve',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Resolved');render()}).catch(e=>say(e.message))">Resolve</button></div></div>`).join('')||'<div class="empty sm">No escalated tickets.</div>'}</section>
   </div>`;
 }
 
 /* ==================== SHELL & NAVIGATION ==================== */
 function navItemsForRole(role){
   if(role==='student') return [['home','Home','home'],['tasks','Tasks','task'],['tickets','Tickets','bolt'],['resources','Resources','folder'],['more','More','dots']];
-  if(role==='mentor') return [['dashboard','Dashboard','bars'],['mentor_teams','My Teams','users'],['mentor_tickets','Tickets','bolt'],['resources','Resources','folder'],['mentor_submissions','Submissions','up'],['components','Components','gear']];
-  if(role==='department_head') return [['dept_overview','Overview','bars'],['dept_teams','Teams','users'],['dept_reports','Reports','dl'],['components','Components','gear']];
+  if(role==='mentor') return [['dashboard','Dashboard','bars'],['mentor_teams','My Teams','users'],['mentor_tickets','Tickets','bolt'],['resources','Resources','folder'],['mentor_submissions','Submissions','up']];
+  if(role==='department_head') return [['dept_overview','Overview','bars'],['dept_teams','Teams','users'],['dept_reports','Reports','dl']];
   return [['overview','Overview','bars'],['adm_students','Students','users'],['adm_mentors','Mentors','shield'],['adm_teams','Teams','folder'],['adm_problems','Problems','doc'],['adm_monitoring','Monitoring','trend'],['adm_tickets','Tickets','bolt'],['adm_content','Content','bell'],['adm_submissions','Submissions','up'],['adm_reports','Reports','dl'],['adm_settings','Settings','gear']];
 }
 function go(r){S.route=r;S.subView=null;closeAll();render();scrollTo(0,0);}
@@ -963,7 +1016,6 @@ function render(){
     <button data-r="cal" data-tip="Milestones" aria-label="Milestones">${ic('cal')}</button>
     <button data-r="dl" data-tip="Export CSV" aria-label="Export CSV">${ic('dl')}</button>
     <hr>
-    <button data-r="gear" data-tip="Components" aria-label="Components">${ic('gear')}</button>
     <button data-r="moon" data-tip="Toggle theme" aria-label="Toggle theme">${ic(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>
   </aside>
   <main id="app">${renderRoute()}</main>`;
@@ -988,15 +1040,14 @@ document.addEventListener('click',e=>{
   if(c('#bBell')){
     const p=pop(`<div class="ch"><b>Notifications</b><button class="btn s g" id="mar">Mark all read</button></div>${S.notifications.map(n=>`<button class="nt" onclick="go('notifications')">${ic('bell')}<span>${esc(n.text)}<small>${esc(n.time)}</small></span>${n.unread?'<i class="dot"></i>':''}</button>`).join('')}`,c('#bBell'));
     if(innerWidth>=760){p.style.width='380px';p.style.left=Math.max(12,innerWidth-400)+'px'}
-    $('#mar').onclick=()=>{S.notifications.forEach(n=>n.unread=false);render();say('All notifications marked read')};return;
+    $('#mar').onclick=()=>{api('/notifications/read-all',{method:'POST'}).catch(()=>{});S.notifications.forEach(n=>n.unread=false);render();say('All notifications marked read')};return;
   }
   if(c('#bMe')){
     const th=S.theme;
     pop(`<div style="padding:6px 10px"><b>${esc(S.user.name)}</b><div class="mut sm">${esc(S.user.role.replace('_',' '))}</div></div><hr>
-      <button class="mi" onclick="go('components')">${ic('gear')}Component sheet</button>
       <button class="mi" onclick="modal('Keyboard shortcuts','Move faster without the mouse.','<div class=row style=justify-content:space-between><span>Search</span><kbd>⌘ / Ctrl + K</kbd></div><div class=row style=justify-content:space-between;margin-top:8px><span>Close dialogs</span><kbd>Esc</kbd></div>')">${ic('cmd')}Keyboard shortcuts</button><hr>
       ${['light','dark','system'].map(k=>`<button class="mi" onclick="theme('${k}');closeAll()">${ic(k==='dark'?'moon':'sun')}${k==='system'?'Match system':k[0].toUpperCase()+k.slice(1)}<span style="margin-left:auto">${th===k?'✓':''}</span></button>`).join('')}<hr>
-      <button class="mi" style="color:#C2410C" onclick="S.user=null;S.authMode='login';closeAll();render()">${ic('redo')}Sign out / Switch role</button>`,c('#bMe'));
+      <button class="mi" style="color:#C2410C" onclick="api('/auth/logout',{method:'POST'}).catch(()=>{});S.token=null;S.user=null;S.authMode='login';closeAll();render()">${ic('redo')}Sign out / Switch role</button>`,c('#bMe'));
     return;
   }
   if(x=c('.rail button')){
@@ -1004,7 +1055,6 @@ document.addEventListener('click',e=>{
     if(r==='search')palette();
     else if(r==='moon')theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
     else if(r==='dl')exportCsv('teams');
-    else if(r==='gear')go('components');
     else if(r==='cal')pop(`<div class="ch"><b>Milestone weights</b></div>${S.milestones.map(m=>`<div class="row bt sm" style="padding:6px 0"><span>${esc(m.name)}</span><b>${m.weight}%</b></div>`).join('')}`,x,'r');
     else if(r==='plus')pop(`<button class="mi" onclick="go('tickets');openCreateTicketModal()">${ic('bolt')}New ticket</button><button class="mi" onclick="go('adm_teams');openCreateTeamModal()">${ic('folder')}New team</button>`,x,'r');
     else if(r==='star')go(S.user.role==='student'?'team':S.user.role==='mentor'?'mentor_teams':'overview');
@@ -1025,7 +1075,6 @@ async function handleDropFile(dz,file){
       try{
         const fd=new FormData();fd.append('file',file);
         const res=await api('/students/import/preview',{method:'POST',body:fd});
-        S.importBatch=res;
         modal('Import Students (Step 2 of 3: Row-level errors)','Validated '+esc(file.name),`<div class="stack"><span class="pill">${res.valid_count} valid · ${res.error_count} row error(s)</span><div class="wrap"><table class="tt"><tr><th>Row</th><th>ID</th><th>Name</th><th>Result</th></tr>${res.rows.map(r=>`<tr><td>${r.row}</td><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${r.error?stPill('Rejected'):stPill('Active')}</td></tr>`).join('')}</table></div><div class="fa"><button class="btn g" onclick="openImportModal()">← Back</button><button class="btn" onclick="api('/students/import/confirm/${res.batch_id}',{method:'POST'}).then(async d=>{await hydrateWorkspace();closeAll();say('Imported '+d.imported+' student(s)');render()}).catch(e=>say(e.message))">Confirm ${res.valid_count} valid rows →</button></div></div>`);
         return;
       }catch(err){say(err.message);return;}
@@ -1072,6 +1121,50 @@ document.addEventListener('drop',e=>{
 });
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>S.theme==='system'&&theme('system'));
 render();theme('light');
+</script>
+<script id="ux-js">
+(()=>{
+const _t=window.theme;
+window.theme=function(t){_t(t);try{localStorage.setItem('mdcp-theme',t)}catch(e){}};
+let sv='system';try{sv=localStorage.getItem('mdcp-theme')||'system'}catch(e){}
+window.theme(sv);
+function land(){
+ if($('#land'))return;
+ const d=document.createElement('div');d.id='land';
+ d.innerHTML=`<div class="l-top"><div class="logo"><i>${ic('sun')}</i>mdcp</div><button class="btn s" data-go>Sign in</button></div>
+<section class="l-hero"><div><h1>From first wireframe to a working app, in one portal.</h1><p>MDCP keeps student teams, mentors and department heads on the same page: tasks, support tickets, submissions and milestone reviews.</p><button class="btn" data-go>Sign in</button></div>
+<div class="card stack"><h2 style="font-size:20px">Four milestones</h2><ol class="stp">${S.milestones.map(m=>`<li>${esc(m.name)}<small>${m.weight}% weight</small></li>`).join('')}</ol></div></section>
+<div class="l-roles">${[['Students','Track tasks, raise tickets and submit your APK.'],['Mentors','Review progress and unblock your teams.'],['Department heads','See every team in your department.'],['Admins','Manage teams, content and reports.']].map(r=>`<div class="card stack"><h3>${r[0]}</h3><p class="mut">${r[1]}</p></div>`).join('')}</div>
+<footer class="ft" style="max-width:1100px;margin:auto"><span>MDCP · Mobile Development Coordination Portal</span></footer>`;
+ document.body.append(d);
+ d.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{d.remove();$('input[name=email]')?.focus()});
+}
+function fix(){
+ const app=$('#app'),au=document.body.classList.contains('is-auth'),u=S.user,r=S.route;
+ $$('.rail button').forEach(b=>{if(b.dataset.tip){b.dataset.label=b.dataset.tip.replace(' ⌘K','');b.removeAttribute('data-tip')}});
+ $$('.rail [data-r=gear],.pop .mi,.auth-card button,#app button,.nav button').forEach(b=>{if(b.dataset.r==='gear'||/Component/i.test(b.textContent))b.remove()});
+ const aw=$('.auth-wrap');
+ if(aw&&!aw.querySelector('.brand'))aw.insertAdjacentHTML('afterbegin',`<div class="brand"><div class="logo"><i>${ic('sun')}</i>mdcp</div><h2>Ship your college mobile app, milestone by milestone.</h2><p>Tasks, tickets and submissions for students, mentors and department heads.</p><ol class="stp">${S.milestones.map(m=>`<li>${esc(m.name)}</li>`).join('')}</ol></div>`);
+ $$('input[type=password]').forEach(i=>{if(i.parentElement.classList.contains('pw'))return;const w=document.createElement('span');w.className='pw';i.before(w);w.append(i);const b=document.createElement('button');b.type='button';b.textContent='Show';b.setAttribute('aria-label','Show password');b.onclick=()=>{const s=i.type==='password';i.type=s?'text':'password';b.textContent=s?'Hide':'Show'};w.append(b)});
+ $$('.st:not([data-g])').forEach(p=>{p.dataset.g=1;const i=p.querySelector('i');if(!i)return;const t=p.textContent.toLowerCase(),e=document.createElement('em');e.className='gl';e.textContent=/complet|approv|accept|resolv|closed|active/.test(t)?'✓':/overdue|escalat|reject|missing|high/.test(t)?'!':'•';e.style.color=i.style.background;i.replaceWith(e)});
+ $$('table.tt:not([data-s])').forEach(t=>{t.dataset.s=1;const hs=[...t.querySelectorAll('th')].map(h=>h.textContent.trim());
+  t.querySelectorAll('tr').forEach(r=>[...r.children].forEach((c,i)=>{if(c.tagName==='TD')c.dataset.label=hs[i]||''}));
+  t.querySelectorAll('th').forEach((h,i)=>{if(!h.textContent.trim())return;h.title='Sort';h.onclick=()=>{const rows=[...t.querySelectorAll('tr')].filter(r=>!r.querySelector('th')),d=h.dataset.d==='1'?-1:1;h.dataset.d=d===1?'1':'-1';const v=r=>r.children[i]?.textContent.trim()||'';rows.sort((a,b)=>d*v(a).localeCompare(v(b),undefined,{numeric:true}));rows.forEach(r=>r.parentElement.append(r))}})});
+ const m=$('.mod');if(m&&!m.dataset.f){m.dataset.f=1;(m.querySelector('input,select,textarea')||m.querySelector('button'))?.focus()}
+ if(au||!u||!app)return;
+ const ins=(k,h)=>{if(app.querySelector('[data-ux='+k+']'))return;const e=document.createElement('div');e.dataset.ux=k;e.innerHTML=h;const t=app.querySelector('.top');t?t.after(e):app.prepend(e)};
+ if(r==='home'&&u.role==='student'){const t=myTeam(),ix=S.milestones.findIndex(x=>x.name===t.milestone);
+  ins('stp',`<section class="card stack"><div class="ch"><h2>Your milestones</h2><span class="pill g">${t.progress}% overall</span></div><ol class="stp">${S.milestones.map((x,i)=>`<li class="${i<ix?'done':i===ix?'now':''}">${esc(x.name)}<small>${x.weight}%${i===ix?' · current':''}</small></li>`).join('')}</ol></section>`)}
+ if(r==='dashboard'&&u.role==='mentor'){const ids=S.teams.filter(t=>t.mentorId===u.id).map(t=>t.id),od=S.tasks.filter(t=>ids.includes(t.teamId)&&t.status==='Overdue'),tk=S.tickets.filter(t=>ids.includes(t.teamId)&&/open|escalated/i.test(t.status));
+  ins('att',`<section class="card stack"><div class="ch"><h2>Needs attention</h2></div>${od.length+tk.length?od.map(t=>`<div class="row bt"><span>${esc(t.title)}</span>${stPill('Overdue')}</div>`).join('')+tk.map(t=>`<div class="row bt"><span>${esc(t.title)}</span>${stPill(t.status)}</div>`).join(''):'<p class="mut">All clear. No overdue tasks or open tickets.</p>'}</section>`)}
+ if(r==='overview'||r==='dept_overview'){const tm=r==='overview'?S.teams:S.teams.filter(t=>t.dept===u.dept),ids=tm.map(t=>t.id),tk=S.tickets.filter(t=>r==='overview'||ids.includes(t.teamId)),sts=[...new Set(tk.map(t=>t.status))],b=(l,v,mx,s='')=>`<div class="bar"><span>${esc(l)}</span><i><b style="width:${mx?v/mx*100:0}%"></b></i><b>${v}${s}</b></div>`;
+  ins('ch',`<div class="charts"><section class="card"><div class="ch"><h2>Progress by team</h2></div>${tm.map(t=>b(t.name,t.progress,100,'%')).join('')}</section><section class="card"><div class="ch"><h2>Tickets by status</h2></div>${sts.map(s=>b(s,tk.filter(t=>t.status===s).length,tk.length)).join('')||'<p class="mut">No tickets.</p>'}</section></div>`)}
+ const sh=$('#shell');if(sh&&!sh.querySelector('.ft'))sh.insertAdjacentHTML('beforeend',`<footer class="ft"><span>MDCP v1.0 · Mobile Development Coordination Portal</span><button onclick="say('Help: contact your mentor or portal admin')">Help</button></footer>`);
+}
+document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const m=$('.mod');if(!m)return;const f=$$('button,input,select,textarea,a[href]',m).filter(x=>!x.disabled&&x.offsetParent);if(!f.length)return;const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}});
+let q;new MutationObserver(()=>{cancelAnimationFrame(q);q=requestAnimationFrame(fix)}).observe(document.body,{childList:true,subtree:true});
+fix();if(S.authMode!=='app')land();
+})();
 </script>
 </body>
 </html>
