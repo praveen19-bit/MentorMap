@@ -24,11 +24,17 @@ def hash_password(password: str) -> str:
 
 def verify_password(plain: str, stored_hash: str) -> bool:
     """Verify a plaintext password against a stored PBKDF2-HMAC-SHA256 hash."""
-    try:
-        salt, expected = stored_hash.split("$", 1)
-    except ValueError:
+    parts = stored_hash.split("$")
+    if len(parts) == 2:
+        iters, salt, expected = 100_000, parts[0], parts[1]
+    elif len(parts) == 3:
+        try:
+            iters, salt, expected = int(parts[0]), parts[1], parts[2]
+        except ValueError:
+            return False
+    else:
         return False
-    dk = hashlib.pbkdf2_hmac("sha256", plain.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+    dk = hashlib.pbkdf2_hmac("sha256", plain.encode("utf-8"), salt.encode("utf-8"), iters).hex()
     return hmac.compare_digest(dk, expected)
 
 

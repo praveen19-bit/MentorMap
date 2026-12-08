@@ -17,8 +17,9 @@ CSV_PATH = BACKEND_DIR / "data" / "college_projects.csv"
 
 def _seed_hash(password: str) -> str:
     salt = os.urandom(16).hex()
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
-    return f"{salt}${dk}"
+    iters = 1_000
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), iters).hex()
+    return f"{iters}${salt}${dk}"
 
 DEPT_FULL_NAMES = {
     "IT": "Information Technology",
