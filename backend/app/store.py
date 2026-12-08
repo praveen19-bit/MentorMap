@@ -178,7 +178,16 @@ class DataStore:
     def load_from_db(self) -> None:
         with self._lock:
             saved = load_state()
-            if saved is None:
+            needs_seed = saved is None or (
+                not any(u.get("email") == "admin" for u in saved.get("users", []))
+            )
+            if needs_seed:
+                from pathlib import Path
+                csv_path = Path(__file__).resolve().parents[1] / "data" / "college_projects.csv"
+                if csv_path.is_file():
+                    from scripts.import_college_csv import main as seed_csv
+                    seed_csv()
+                    return
                 save_state(self._export_state())
             else:
                 self._apply_state(saved)
