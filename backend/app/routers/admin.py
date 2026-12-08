@@ -7,10 +7,11 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..security import get_current_user, require_role, visible_team_ids
+from ..services import storage
 from ..store import store
 
 router = APIRouter(tags=["Admin & Operations"])
@@ -136,6 +137,40 @@ async def upload_file(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"File exceeds {store.settings['maxUploadMb']} MB limit",
         )
-    rec = {"id": str(uuid.uuid4()), "filename": file.filename, "size_bytes": len(data), "uploaded_by": current_user["id"]}
+    file_id = str(uuid.uuid4())
+    meta = storage.save_file(
+        file_id=file_id,
+        filename=file.filename or "upload.bin",
+        content_type=file.content_type or "application/octet-stream",
+        data=data,
+    )
+    rec = {
+        "id": file_id,
+        "filename": file.filename or "upload.bin",
+        "size_bytes": len(data),
+        "uploaded_by": current_user["id"],
+        "url": f"/api/v1/uploads/{file_id}",
+        **meta,
+    }
     store.uploads.append(rec)
     return rec
+
+
+@router.get("/uploads/{file_id}")
+def download_file(
+    file_id: str,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> Response:
+    rec = next((u for u in store.uploads if u["id"] == file_id), None)
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    try:
+        data = storage.read_file(rec)
+    except FileNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored file not found")
+    return Response(
+        content=data,
+        media_type=rec.get("content_type") or "application/octet-stream",
+        headers={"Content-Disposition": f'inline; filename="{rec["filename"]}"'},
+    )
+

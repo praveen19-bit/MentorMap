@@ -8,3 +8,10 @@ venv/
 *.sqlite
 *.sqlite3
 .DS_Store
+backend/uploads/
+.env.local
+.neon/
+node_modules/
+.neon
+node_modules/
+.env.local

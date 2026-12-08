@@ -3,7 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="MDCP – Mobile Development Coordination Portal for student teams, mentors, department heads, and administrators.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23C4EF4F'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%2313171A'/%3E%3C/svg%3E">
 <title>MDCP – Mobile Development Coordination Portal</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/normalize.css@8.0.1/normalize.css">
 <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--ink:#13171A;--on:#fff;--mut:#585E5D;--lime:#C4EF4F;--limeD:#A8D83A;--blue:#5BA8F0;--coral:#F47F5E;--card:rgba(255,255,255,.46);--card2:rgba(255,255,255,.66);--bd:rgba(255,255,255,.75);--pop:#F7F9F4;--chip:rgba(255,255,255,.6);--bg1:#C5D3DD;--bg2:#E8DCD4;--track:rgba(19,23,26,.09);--dk:#393D40;--qb:#D4E2BA;--b1:rgba(196,239,79,.6);--b2:rgba(91,168,240,.45);--b3:rgba(244,127,94,.4);--f:'Urbanist',ui-sans-serif,system-ui,sans-serif}
@@ -11,6 +14,8 @@
 *{box-sizing:border-box;margin:0;scrollbar-width:none;-ms-overflow-style:none}
 *::-webkit-scrollbar{display:none}
 html{-webkit-text-size-adjust:100%}
+img{max-width:100%;height:auto}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 body{font:400 14px/1.4 var(--f);color:var(--ink);background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;min-height:100vh;padding:14px 14px 108px;overflow-x:hidden;transition:background .3s ease,color .2s ease}
 body.is-auth{padding:20px!important}
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}
@@ -62,9 +67,14 @@ h1{font-size:32px;line-height:1.05;font-weight:500;letter-spacing:-.02em;flex:1 
 .seg button{padding:7px 14px;border-radius:999px;color:var(--mut);font-weight:500;font-size:13px;white-space:nowrap;flex:none;transition:background .2s,color .2s}.seg button.on{background:var(--card2);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
 .seg.w{background:var(--card2)}.seg.w button.on{background:#fff;color:#13171A}
 .chip{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--chip);font-weight:500;font-size:13px;white-space:nowrap;transition:background .2s,transform .15s}.chip:hover{transform:translateY(-1px)}.chip.on{background:var(--ink);color:var(--on)}
-.btn{display:inline-flex;gap:8px;align-items:center;justify-content:center;padding:11px 20px;border-radius:999px;background:var(--lime);color:#13171A;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px -10px #78a014;white-space:nowrap;transition:filter .18s,transform .15s}.btn:hover{filter:brightness(.96);transform:translateY(-1px)}.btn:active{transform:translateY(1px)}
+.btn{display:inline-flex;gap:8px;align-items:center;justify-content:center;padding:11px 20px;border-radius:999px;background:var(--lime);color:#13171A;font-weight:600;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px -10px #78a014;white-space:nowrap;transition:filter .18s,transform .15s}.btn:hover{filter:brightness(.96);transform:translateY(-1px)}.btn:active{transform:translateY(1px)}
 .btn.s{padding:8px 16px;font-size:13px}.btn.g{background:var(--card2);color:var(--ink);box-shadow:none;border:1px solid var(--bd)}
 .btn.d{background:var(--coral);color:#13171A;box-shadow:none}
+.btn-open{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;min-height:42px;border-radius:999px;background:var(--ink);color:var(--on);font-size:13.5px;font-weight:600;text-decoration:none;white-space:nowrap;box-shadow:0 10px 22px -12px rgba(19,23,26,.45);transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .18s ease,opacity .18s ease}
+.btn-open svg{width:15px;height:15px;flex:none;transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.btn-open:hover{transform:translateY(-2px);box-shadow:0 14px 26px -12px rgba(19,23,26,.55);opacity:.94}
+.btn-open:hover svg{transform:translateX(3px)}
+.btn-open:active{transform:translateY(0)}
 .ib{width:42px;height:42px;border-radius:50%;border:1px solid var(--bd);display:grid;place-items:center;color:var(--ink);flex:none;transition:background .2s,transform .15s}.ib:hover{background:var(--chip);transform:scale(1.05)}
 .srch{display:flex;align-items:center;gap:8px;padding:0 16px;height:46px;border-radius:999px;background:var(--card2);border:1px solid var(--bd);flex:1 1 220px;min-width:0}.srch input{border:0;background:none;outline:0;flex:1;min-width:0}
 .tb{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
@@ -93,7 +103,7 @@ h1{font-size:32px;line-height:1.05;font-weight:500;letter-spacing:-.02em;flex:1 
 .act{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--track);font-size:13px}.act:last-child{border:0}.act .mut{display:block}
 .tt{width:100%;border-collapse:collapse;min-width:560px}.tt th{font-weight:500;color:var(--mut);font-size:12px;text-align:left;padding:10px 12px;white-space:nowrap}.tt td{padding:12px;border-top:1px solid var(--track);vertical-align:middle}
 .tt tr.h:hover{background:var(--chip)}.r{text-align:right!important}.wrap{overflow-x:auto}
-.st{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;background:var(--chip);font-size:12px;font-weight:500;white-space:nowrap}.st i{width:7px;height:7px;border-radius:50%}
+.st{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;background:rgba(255,255,255,.88);color:#13171A;font-size:12px;font-weight:500;white-space:nowrap}.st i{width:7px;height:7px;border-radius:50%}[data-theme=dark] .st{background:rgba(255,255,255,.14);color:#F2F4F0}
 .tag{padding:6px 14px;border-radius:999px;background:var(--chip);font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
 .sd{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
 .ring>div{color:var(--ink)!important}
@@ -156,9 +166,9 @@ kbd{font:600 12px var(--f);background:var(--track);padding:2px 8px;border-radius
 @media(min-width:560px){.hot{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr 1fr}.scrim{align-items:center;padding:20px}.mod{width:min(560px,100%);border-radius:28px;padding:26px}.fl{grid-template-columns:1fr 1fr}}
 /* ≥760: tablet, rail moves to the left */
 @media(min-width:760px){
- body{padding:20px 28px 40px 112px}.card{padding:20px;border-radius:26px}
- .rail{left:20px;top:150px;bottom:auto;transform:none;flex-direction:column;width:68px;padding:12px 0;border-radius:34px;align-items:center;gap:6px}
- .rail hr{display:block}
+ body:not(.is-auth){padding:20px 28px 40px 108px}.card{padding:20px;border-radius:26px}
+ .rail{left:22px;top:50%;bottom:auto;transform:translateY(-50%);flex-direction:column;width:64px;padding:14px 0;border-radius:999px;align-items:center;gap:6px;box-shadow:0 16px 40px -18px rgba(19,23,26,.22)}
+ .rail hr{display:block;width:28px;margin:6px 0;border-top:1px solid var(--track)}
  h1{font-size:40px;flex:none}h1 br{display:inline}.sp{display:block;flex:1}.stat{flex:none}.stat b{font-size:22px}.big{font-size:44px}
  .nav button,.nav a{padding:9px 20px}.rb{width:46px;height:46px}.ib{width:44px;height:44px}
  .g3>:nth-child(3){grid-column:1/-1}.toast{bottom:22px}
@@ -220,14 +230,13 @@ h1,h2,h3,.logo,.big{font-family:var(--fh);letter-spacing:-.015em}
 @media(min-width:760px){.l-roles{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:900px){.l-hero{grid-template-columns:1.2fr 1fr;align-items:center}.charts{grid-template-columns:1fr 1fr}}
 @media(min-width:960px){.auth-wrap{grid-template-columns:1fr 480px;gap:56px;max-width:1040px;margin:auto}.brand{display:block}.brand h2{font:600 40px/1.1 var(--fh);margin-top:28px}.brand p{color:var(--mut);margin:14px 0 26px;max-width:40ch;font-size:16px}}
-@media(min-width:1100px){body:not(.is-auth){padding-left:236px}
-.rail{width:188px;padding:10px;align-items:stretch;border-radius:var(--r)}
-.rail button{width:100%;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 12px}
-.rail button::after{content:attr(data-label);font:600 13px var(--f)}.rail hr{width:100%}}
-@media(max-width:759px){.btn,.chip,.dd-btn,.inp{min-height:44px}}
+@media(max-width:759px){.btn,.chip,.dd-btn,.inp,.rb,.ib,.nav button,.nav a,.logo,.pw button,.auth-card .sm,.ft button{min-height:44px}.rb,.ib,.pw button,.ft button{min-width:44px;display:inline-grid;place-items:center}.nav button,.nav a,.logo,.auth-card .sm{display:inline-flex;align-items:center}}
 @media(max-width:640px){.stp{flex-direction:column;gap:14px}.stp li{padding:3px 0 0 38px}.stp li::after{display:none}
-.tt tr:has(th){display:none}.tt,.tt tbody,.tt tr,.tt td{display:block;width:100%}.tt tr{padding:10px 0;border-bottom:1px solid var(--track)}
-.tt td{border:0;padding:3px 0}.tt td::before{content:attr(data-label);font-weight:600;color:var(--mut);margin-right:8px}}
+.tt{min-width:0;max-width:100%}.tt tr:has(th){display:none}.tt,.tt tbody,.tt tr,.tt td{display:block;width:100%}.tt tr{padding:10px 0;border-bottom:1px solid var(--track)}
+.tt td{border:0;padding:3px 0}.tt td::before{content:attr(data-label);font-weight:600;color:var(--mut);margin-right:8px}
+.btn{max-width:100%;white-space:normal;text-align:center}.ch,.fa,.tb,.acts,.row{max-width:100%;flex-wrap:wrap}}
+.wrap{max-width:100%;min-width:0}
+.card,#app,#shell,main,section{min-width:0;max-width:100%}
 @media print{.bgfx,.rail,.hd,.ft,#land,.toast{display:none!important}body{background:#fff;padding:0!important}.card{box-shadow:none;break-inside:avoid}}
 </style>
 </head>
@@ -280,7 +289,7 @@ const hdr=(t,stats,extra='')=>`<div class="top"><h1>${t}</h1>${stats}<span class
 const ring=(p,s,c,txt,w=18,rbv)=>`<div class="ring" style="--p:${p};--s:${s}px;--c:${c};--w:${w}px;${rbv?'--rb:'+rbv:''}"><div>${txt}</div></div>`;
 function stPill(st){
   const s=String(st).toLowerCase();
-  const c=['completed','approved','accepted','resolved','closed','active'].includes(s)?'#2E8B33':['in progress','pending review','submitted','reviewed','changes requested','at risk'].includes(s)?'#E09F1F':['overdue','escalated','rejected','missing','high'].includes(s)?'#F47F5E':'#5BA8F0';
+  const c=['completed','approved','accepted','resolved','closed','active'].includes(s)?'#2E8B33':['in progress','pending review','submitted','reviewed','changes requested','at risk'].includes(s)?'#6E4700':['overdue','escalated','rejected','missing','high'].includes(s)?'#F47F5E':'#5BA8F0';
   return `<span class="st"><i style="background:${c}"></i>${esc(st)}</span>`;
 }
 function dd(label,value,opts,onSelect){
@@ -713,7 +722,7 @@ function renderResources(canManage=false){
   const list=S.resources.filter(r=>(S.resourceCat==='All'||r.category===S.resourceCat)&&(S.resourceStage==='All'||r.stage===S.resourceStage));
   return hdr('Learning<br>Resources',stat('folder',list.length,'Resources available'),canManage?`<button class="btn" onclick="openAddResourceModal()">${ic('plus')}Add resource</button>`:'')+
   `<div class="tb">${dd('Category',S.resourceCat,cats,'setResCat')}${dd('Stage',S.resourceStage,stages,'setResStage')}</div>`+
-  `<div class="grid2">${list.map(r=>`<article class="card stack"><div class="row bt"><span class="tag">${esc(r.category)}</span><span class="tag">${esc(r.stage)}</span></div><h3 style="font-size:18px;font-weight:500">${esc(r.title)}</h3><div class="row bt sm mut"><span>By ${esc(r.by)}</span><a class="btn s g" href="${esc(r.url)}" target="_blank" rel="noopener">Open →</a></div></article>`).join('')}</div>`;
+  `<div class="grid2">${list.map(r=>`<article class="card stack"><div class="row bt"><span class="tag">${esc(r.category)}</span><span class="tag">${esc(r.stage)}</span></div><h3 style="font-size:18px;font-weight:500">${esc(r.title)}</h3><div class="row bt sm mut" style="margin-top:auto;padding-top:6px"><span>By ${esc(r.by)}</span><a class="btn-open" href="${esc(r.url)}" target="_blank" rel="noopener">Open <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a></div></article>`).join('')}</div>`;
 }
 
 function renderStudentSubmissions(){
@@ -765,7 +774,7 @@ function renderMentorDashboard(){
   const q=S.tickets.filter(t=>ids.has(t.teamId)&&t.status!=='Closed').length;
   return hdr('Mentor<br>Dashboard',stat('users',teams.length,'Assigned teams')+stat('user',studs,'Students')+stat('bolt',overdue,'Overdue tasks','<span class="pill">Action</span>')+stat('inbox',q,'Ticket queue'),`<button class="btn" onclick="openMentorTaskModal()">${ic('plus')}Create task</button>`)+`
   <section class="card"><div class="ch"><h2>Assigned teams</h2></div>
-    <div class="wrap"><table class="tt"><tr><th>Team</th><th>Problem</th><th>Milestone</th><th>Progress</th><th>Status</th><th></th></tr>
+    <div class="wrap"><table class="tt"><tr><th>Team</th><th>Problem</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>
     ${teams.map(t=>`<tr class="h"><td><b>${esc(t.id)} · ${esc(t.name)}</b></td><td>${esc(myProblem(t).title)}</td><td>${esc(t.milestone)}</td><td>${t.progress}%</td><td>${stPill(t.status)}</td><td class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};go('mentor_teams')">Open</button></td></tr>`).join('')}
     </table></div>
   </section>`;
@@ -804,7 +813,7 @@ function renderMentorTeams(){
     </section></div>`;
   }
   return hdr('My<br>Teams',stat('users',teams.length,'Assigned teams'),stateControls('mnt_teams'))+
-  renderStateWrap('mnt_teams',()=>`<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Milestone</th><th>Progress</th><th>Status</th><th></th></tr>${teams.map(t=>`<tr class="h"><td><b>${esc(t.id)} · ${esc(t.name)}</b></td><td>${esc(t.dept)}</td><td>${esc(t.milestone)}</td><td>${t.progress}%</td><td>${stPill(t.status)}</td><td class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};render()">Open</button></td></tr>`).join('')}</table></section>`);
+  renderStateWrap('mnt_teams',()=>`<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>${teams.map(t=>`<tr class="h"><td><b>${esc(t.id)} · ${esc(t.name)}</b></td><td>${esc(t.dept)}</td><td>${esc(t.milestone)}</td><td>${t.progress}%</td><td>${stPill(t.status)}</td><td class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};render()">Open</button></td></tr>`).join('')}</table></section>`);
 }
 function openTicketCommentModal(tid){
   modal('Comment on '+tid,'',`<form class="stack" onsubmit="event.preventDefault();api('/tickets/${esc(tid)}/comments',{method:'POST',body:JSON.stringify({text:this.c.value})}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${esc(tid)}'),u);closeAll();say('Comment posted');render()}).catch(e=>say(e.message))"><textarea name="c" class="inp" required placeholder="Write a comment for the team..."></textarea><div class="fa"><button class="btn" type="submit">Post</button></div></form>`);
@@ -834,19 +843,19 @@ function renderAdminOverview(){
 function setAdmDept(v){S.adminStudentDept=v;S.adminStudentPage=1;render();}
 function setAdmYear(v){S.adminStudentYear=v;S.adminStudentPage=1;render();}
 function renderAdminStudents(){
-  const depts=['All','CSE','IT','ECE','AIDS'];
-  const years=[{v:'All',t:'All years'},{v:'2',t:'Year 2'},{v:'3',t:'Year 3'}];
+  const depts=['All',...S.departments.map(d=>d.id)];
+  const years=[{v:'All',t:'All years'},{v:'1',t:'Year 1'},{v:'2',t:'Year 2'},{v:'3',t:'Year 3'}];
   const yrLabel=S.adminStudentYear==='All'?'All years':'Year '+S.adminStudentYear;
   const list=S.students.filter(s=>(S.adminStudentDept==='All'||s.dept===S.adminStudentDept)&&(S.adminStudentYear==='All'||String(s.year)===S.adminStudentYear)&&(!S.search||(s.name+s.id+s.email).toLowerCase().includes(S.search.toLowerCase())));
   const per=6,pages=Math.max(1,Math.ceil(list.length/per)),pg=Math.min(S.adminStudentPage,pages),sl=list.slice((pg-1)*per,pg*per);
   return hdr('Student<br>Directory',stat('users',list.length,'Students'),`<button class="btn g" onclick="openImportModal()">${ic('up')}Import CSV</button><button class="btn g" onclick="exportCsv('students')">${ic('dl')}Export</button><button class="btn" onclick="openAddStudentModal()">${ic('plus')}Add student</button>`)+
   `<div class="tb"><label class="srch">${ic('search')}<input type="search" placeholder="Search name or ID…" value="${esc(S.search)}" oninput="S.search=this.value;render()"></label>${dd('Dept',S.adminStudentDept,depts,'setAdmDept')}${dd('Year',yrLabel,years,'setAdmYear')}<span class="sp"></span>${stateControls('adm_stu')}</div>`+
-  renderStateWrap('adm_stu',()=>`<section class="card wrap"><table class="tt"><tr><th>ID</th><th>Student</th><th>Dept / Year</th><th>Team</th><th></th></tr>${sl.map(s=>`<tr class="h"><td>${esc(s.id)}</td><td><b>${esc(s.name)}</b><div class="mut sm">${esc(s.email)}</div></td><td>${esc(s.dept)} · Y${s.year} ${esc(s.section)}</td><td>${s.teamId?`<span class="tag">${esc(s.teamId)}</span>`:stPill('Missing')}</td><td class="r"><button class="btn s g" onclick="openAddStudentModal('${s.id}')">Edit</button></td></tr>`).join('')}</table><div class="row bt" style="margin-top:12px"><span class="mut sm">Page ${pg} of ${pages}</span><div class="row"><button class="btn s g" ${pg<=1?'disabled':''} onclick="S.adminStudentPage--;render()">Prev</button><button class="btn s g" ${pg>=pages?'disabled':''} onclick="S.adminStudentPage++;render()">Next</button></div></div></section>`);
+  renderStateWrap('adm_stu',()=>`<section class="card wrap"><table class="tt"><tr><th>ID</th><th>Student</th><th>Dept / Year</th><th>Team</th><th><span class="sr-only">Actions</span></th></tr>${sl.map(s=>`<tr class="h"><td>${esc(s.id)}</td><td><b>${esc(s.name)}</b><div class="mut sm">${esc(s.email)}</div></td><td>${esc(s.dept)} · Y${s.year} ${esc(s.section)}</td><td>${s.teamId?`<span class="tag">${esc(s.teamId)}</span>`:stPill('Missing')}</td><td class="r"><button class="btn s g" onclick="openAddStudentModal('${s.id}')">Edit</button></td></tr>`).join('')}</table><div class="row bt" style="margin-top:12px"><span class="mut sm">Page ${pg} of ${pages}</span><div class="row"><button class="btn s g" ${pg<=1?'disabled':''} onclick="S.adminStudentPage--;render()">Prev</button><button class="btn s g" ${pg>=pages?'disabled':''} onclick="S.adminStudentPage++;render()">Next</button></div></div></section>`);
 }
 function openAddStudentModal(editId){
-  const s=editId?S.students.find(x=>x.id===editId):{id:'',name:'',email:'',phone:'',dept:'CSE',year:3,section:'A'};
+  const s=editId?S.students.find(x=>x.id===editId):{id:'',name:'',email:'',phone:'',dept:(S.departments[0]?.id||'IT'),year:1,section:'A'};
   modal(editId?'Edit student':'Add student','Student profile & department assignment.',`<form class="stack" onsubmit="event.preventDefault();const p={id:this.id.value,name:this.name.value,email:this.email.value,phone:this.phone.value,dept:this.dept.value,year:+this.year.value,section:this.sec.value};('${editId||''}'?api('/students/${editId||''}',{method:'PATCH',body:JSON.stringify(p)}):api('/students',{method:'POST',body:JSON.stringify(p)})).then(async()=>{await hydrateWorkspace();closeAll();say('Student saved');render()}).catch(e=>say(e.message))">
-    <div class="fl"><label class="lbl">USN / ID<input name="id" class="inp" value="${esc(s.id)}" ${editId?'readonly':''} required></label><label class="lbl">Full name<input name="name" class="inp" value="${esc(s.name)}" required></label><label class="lbl">Email<input name="email" type="email" class="inp" value="${esc(s.email)}" required></label><label class="lbl">Phone<input name="phone" class="inp" value="${esc(s.phone)}"></label><label class="lbl">Dept<select name="dept" class="inp">${['CSE','IT','ECE','AIDS'].map(d=>`<option ${s.dept===d?'selected':''}>${d}</option>`).join('')}</select></label><label class="lbl">Year<input name="year" type="number" min="1" max="4" class="inp" value="${s.year}"></label></div>
+    <div class="fl"><label class="lbl">USN / ID<input name="id" class="inp" value="${esc(s.id)}" ${editId?'readonly':''} required></label><label class="lbl">Full name<input name="name" class="inp" value="${esc(s.name)}" required></label><label class="lbl">Email<input name="email" type="email" class="inp" value="${esc(s.email)}" required></label><label class="lbl">Phone<input name="phone" class="inp" value="${esc(s.phone)}"></label><label class="lbl">Dept<select name="dept" class="inp">${S.departments.map(d=>`<option ${s.dept===d.id?'selected':''}>${esc(d.id)}</option>`).join('')}</select></label><label class="lbl">Year<input name="year" type="number" min="1" max="4" class="inp" value="${s.year}"></label></div>
     <label class="lbl">Section<input name="sec" class="inp" value="${esc(s.section)}"></label>
     <div class="fa"><button class="btn" type="submit">Save</button></div>
   </form>`);
@@ -873,7 +882,7 @@ function renderAdminTeams(){
 function openCreateTeamModal(){
   modal('Create team','Up to 4 students; duplicate team membership is blocked.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=st]:checked')].map(x=>x.value);const err=$('#tm-err');if(!sel.length||sel.length>4){err.textContent='Select 1 to 4 students.';err.style.display='inline-block';return;}api('/teams',{method:'POST',body:JSON.stringify({name:this.name.value,dept:this.dept.value,mentorId:this.mnt.value,problemId:this.ps.value,student_ids:sel})}).then(async tm=>{await hydrateWorkspace();closeAll();say('Team '+tm.id+' created');render()}).catch(e=>{err.textContent=e.message;err.style.display='inline-block'})">
     <span id="tm-err" class="pill" style="display:none"></span>
-    <div class="fl"><label class="lbl">Team name<input name="name" class="inp" required></label><label class="lbl">Department<select name="dept" class="inp"><option>CSE</option><option>IT</option><option>ECE</option><option>AIDS</option></select></label><label class="lbl">Mentor<select name="mnt" class="inp">${S.mentors.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label class="lbl">Problem<select name="ps" class="inp">${S.problems.map(p=>`<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select></label></div>
+    <div class="fl"><label class="lbl">Team name<input name="name" class="inp" required></label><label class="lbl">Department<select name="dept" class="inp">${S.departments.map(d=>`<option>${esc(d.id)}</option>`).join('')}</select></label><label class="lbl">Mentor<select name="mnt" class="inp">${S.mentors.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label class="lbl">Problem<select name="ps" class="inp">${S.problems.map(p=>`<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select></label></div>
     <div><span class="lbl">Select up to 4 students (first = Leader)</span><div class="grid2" style="margin-top:6px">${S.students.map(s=>`<label class="row sm"><input type="checkbox" name="st" value="${s.id}"> ${esc(s.name)} ${s.teamId?'('+esc(s.teamId)+')':'(Free)'}</label>`).join('')}</div></div>
     <div class="fa"><button class="btn" type="submit">Create team</button></div>
   </form>`);
@@ -916,7 +925,7 @@ function renderAdminTickets(){
   <div class="grid2">${S.tickets.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.title)}</b>${stPill(t.status)}</div><div class="mut sm">Team ${esc(t.teamId)} · Assigned: ${esc(t.assignedTo)}</div><div class="row">${dd('Assignee',t.assignedTo,assignees,`((v)=>setTckAssignee('${t.id}',v))`)}<button class="btn s d" onclick="api('/tickets/${t.id}/escalate',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Escalated');render()}).catch(e=>say(e.message))">Escalate</button></div></article>`).join('')}</div>`;
 }
 function openNewAnnouncementModal(){
-  modal('New announcement','Target by role or department.',`<form class="stack" onsubmit="event.preventDefault();api('/announcements',{method:'POST',body:JSON.stringify({title:this.t.value,body:this.b.value,audience:this.a.value})}).then(a=>{S.announcements.unshift(a);closeAll();say('Published');render()}).catch(e=>say(e.message))"><label class="lbl">Title<input name="t" class="inp" required></label><label class="lbl">Audience<select name="a" class="inp"><option>All</option><option>Role: Student</option><option>Role: Mentor</option><option>Department: CSE</option></select></label><label class="lbl">Message<textarea name="b" class="inp" required></textarea></label><div class="fa"><button class="btn" type="submit">Publish</button></div></form>`);
+  modal('New announcement','Target by role or department.',`<form class="stack" onsubmit="event.preventDefault();api('/announcements',{method:'POST',body:JSON.stringify({title:this.t.value,body:this.b.value,audience:this.a.value})}).then(a=>{S.announcements.unshift(a);closeAll();say('Published');render()}).catch(e=>say(e.message))"><label class="lbl">Title<input name="t" class="inp" required></label><label class="lbl">Audience<select name="a" class="inp"><option>All</option><option>Role: Student</option><option>Role: Mentor</option>${S.departments.map(d=>`<option>Department: ${esc(d.id)}</option>`).join('')}</select></label><label class="lbl">Message<textarea name="b" class="inp" required></textarea></label><div class="fa"><button class="btn" type="submit">Publish</button></div></form>`);
 }
 function renderAdminContent(){
   return hdr('Resources &<br>Announcements',stat('bell',S.announcements.length,'Announcements'),`<button class="btn" onclick="openNewAnnouncementModal()">${ic('plus')}New announcement</button>`)+
@@ -940,7 +949,7 @@ function renderAdminSettings(){
 
 /* ==================== DEPARTMENT HEAD (SECTION 7) ==================== */
 function renderDeptHeadOverview(){
-  const dept=S.user.dept||'CSE',teams=S.teams.filter(t=>t.dept===dept),mentors=S.mentors.filter(m=>m.dept===dept),escT=S.tickets.filter(t=>t.status==='Escalated');
+  const dept=S.user.dept||S.departments[0]?.id||'IT',teams=S.teams.filter(t=>t.dept===dept),mentors=S.mentors.filter(m=>m.dept===dept),escT=S.tickets.filter(t=>t.status==='Escalated');
   return hdr(`${esc(dept)}<br>Department`,stat('folder',teams.length,`${dept} Teams`)+stat('users',mentors.length,`${dept} Mentors`)+stat('bolt',escT.length,'Escalated tickets','<span class="pill">Action</span>'),`<button class="btn" onclick="exportCsv('teams')">${ic('dl')}Export ${esc(dept)} CSV</button>`)+`
   <div class="grid2">
     <section class="card wrap"><div class="ch"><h2>${esc(dept)} Teams & Progress</h2></div><table class="tt"><tr><th>Team</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th></tr>${teams.map(t=>`<tr><td><b>${esc(t.id)} · ${esc(t.name)}</b></td><td>${esc(myMentor(t).name)}</td><td>${esc(t.milestone)}</td><td>${t.progress}%</td><td>${stPill(t.status)}</td></tr>`).join('')}</table></section>
@@ -985,7 +994,7 @@ function renderRoute(){
   if(r==='adm_reports') return renderReportsAndAudit();
   if(r==='adm_settings') return renderAdminSettings();
   if(r==='dept_overview'||r==='dept_teams') return renderDeptHeadOverview();
-  if(r==='dept_reports') return renderReportsAndAudit(S.user.dept||'CSE');
+  if(r==='dept_reports') return renderReportsAndAudit(S.user.dept||S.departments[0]?.id||'IT');
   return renderStudentHome();
 }
 
@@ -1006,7 +1015,7 @@ function render(){
     <div class="acts">
       <button class="rb" id="bInbox" aria-label="Activity">${ic('inbox')}</button>
       <button class="rb" id="bBell" aria-label="Notifications">${ic('bell')}${unread?'<span class="dot" id="bdot"></span>':''}</button>
-      <button class="rb me" id="bMe" aria-label="Account">${esc(initials)}</button>
+      <button class="rb me" id="bMe" aria-label="${esc(initials)} — Account">${esc(initials)}</button>
     </div>
   </header>
   <aside class="rail" aria-label="Quick actions">
@@ -1131,22 +1140,23 @@ window.theme(sv);
 function land(){
  if($('#land'))return;
  const d=document.createElement('div');d.id='land';
- d.innerHTML=`<div class="l-top"><div class="logo"><i>${ic('sun')}</i>mdcp</div><button class="btn s" data-go>Sign in</button></div>
-<section class="l-hero"><div><h1>From first wireframe to a working app, in one portal.</h1><p>MDCP keeps student teams, mentors and department heads on the same page: tasks, support tickets, submissions and milestone reviews.</p><button class="btn" data-go>Sign in</button></div>
+ d.innerHTML=`<header class="l-top"><div class="logo"><i>${ic('sun')}</i>mdcp</div><button class="btn s" data-go>Sign in</button></header>
+<main><section class="l-hero"><div><h1>From first wireframe to a working app, in one portal.</h1><p>MDCP keeps student teams, mentors and department heads on the same page: tasks, support tickets, submissions and milestone reviews.</p><button class="btn" data-go>Sign in</button></div>
 <div class="card stack"><h2 style="font-size:20px">Four milestones</h2><ol class="stp">${S.milestones.map(m=>`<li>${esc(m.name)}<small>${m.weight}% weight</small></li>`).join('')}</ol></div></section>
-<div class="l-roles">${[['Students','Track tasks, raise tickets and submit your APK.'],['Mentors','Review progress and unblock your teams.'],['Department heads','See every team in your department.'],['Admins','Manage teams, content and reports.']].map(r=>`<div class="card stack"><h3>${r[0]}</h3><p class="mut">${r[1]}</p></div>`).join('')}</div>
+<section class="l-roles" aria-label="Portal roles">${[['Students','Track tasks, raise tickets and submit your APK.'],['Mentors','Review progress and unblock your teams.'],['Department heads','See every team in your department.'],['Admins','Manage teams, content and reports.']].map(r=>`<div class="card stack"><h3>${r[0]}</h3><p class="mut">${r[1]}</p></div>`).join('')}</section></main>
 <footer class="ft" style="max-width:1100px;margin:auto"><span>MDCP · Mobile Development Coordination Portal</span></footer>`;
  document.body.append(d);
  d.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{d.remove();$('input[name=email]')?.focus()});
 }
 function fix(){
  const app=$('#app'),au=document.body.classList.contains('is-auth'),u=S.user,r=S.route;
- $$('.rail button').forEach(b=>{if(b.dataset.tip){b.dataset.label=b.dataset.tip.replace(' ⌘K','');b.removeAttribute('data-tip')}});
+ $$('.rail button').forEach(b=>{if(b.dataset.tip)b.dataset.label=b.dataset.tip.replace(' ⌘K','')});
  $$('.rail [data-r=gear],.pop .mi,.auth-card button,#app button,.nav button').forEach(b=>{if(b.dataset.r==='gear'||/Component/i.test(b.textContent))b.remove()});
  const aw=$('.auth-wrap');
- if(aw&&!aw.querySelector('.brand'))aw.insertAdjacentHTML('afterbegin',`<div class="brand"><div class="logo"><i>${ic('sun')}</i>mdcp</div><h2>Ship your college mobile app, milestone by milestone.</h2><p>Tasks, tickets and submissions for students, mentors and department heads.</p><ol class="stp">${S.milestones.map(m=>`<li>${esc(m.name)}</li>`).join('')}</ol></div>`);
+ if(aw){if(!$('#land'))aw.setAttribute('role','main');else aw.removeAttribute('role');if(!aw.querySelector('h1'))aw.insertAdjacentHTML('afterbegin','<h1 class="sr-only">Sign in to MDCP</h1>');if(!aw.querySelector('.brand'))aw.insertAdjacentHTML('afterbegin',`<div class="brand"><div class="logo"><i>${ic('sun')}</i>mdcp</div><h2>Ship your college mobile app, milestone by milestone.</h2><p>Tasks, tickets and submissions for students, mentors and department heads.</p><ol class="stp">${S.milestones.map(m=>`<li>${esc(m.name)}</li>`).join('')}</ol></div>`);}
  $$('input[type=password]').forEach(i=>{if(i.parentElement.classList.contains('pw'))return;const w=document.createElement('span');w.className='pw';i.before(w);w.append(i);const b=document.createElement('button');b.type='button';b.textContent='Show';b.setAttribute('aria-label','Show password');b.onclick=()=>{const s=i.type==='password';i.type=s?'text':'password';b.textContent=s?'Hide':'Show'};w.append(b)});
  $$('.st:not([data-g])').forEach(p=>{p.dataset.g=1;const i=p.querySelector('i');if(!i)return;const t=p.textContent.toLowerCase(),e=document.createElement('em');e.className='gl';e.textContent=/complet|approv|accept|resolv|closed|active/.test(t)?'✓':/overdue|escalat|reject|missing|high/.test(t)?'!':'•';e.style.color=i.style.background;i.replaceWith(e)});
+ $$('.wrap').forEach(w=>{if(!w.hasAttribute('tabindex'))w.setAttribute('tabindex','0');if(!w.hasAttribute('aria-label'))w.setAttribute('aria-label','Scrollable table')});
  $$('table.tt:not([data-s])').forEach(t=>{t.dataset.s=1;const hs=[...t.querySelectorAll('th')].map(h=>h.textContent.trim());
   t.querySelectorAll('tr').forEach(r=>[...r.children].forEach((c,i)=>{if(c.tagName==='TD')c.dataset.label=hs[i]||''}));
   t.querySelectorAll('th').forEach((h,i)=>{if(!h.textContent.trim())return;h.title='Sort';h.onclick=()=>{const rows=[...t.querySelectorAll('tr')].filter(r=>!r.querySelector('th')),d=h.dataset.d==='1'?-1:1;h.dataset.d=d===1?'1':'-1';const v=r=>r.children[i]?.textContent.trim()||'';rows.sort((a,b)=>d*v(a).localeCompare(v(b),undefined,{numeric:true}));rows.forEach(r=>r.parentElement.append(r))}})});

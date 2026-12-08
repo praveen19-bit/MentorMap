@@ -1,10 +1,13 @@
-"""In-memory data store for MDCP (ready to swap for SQLAlchemy/PostgreSQL)."""
+"""Persistent data store for MDCP backed by SQLAlchemy (SQLite locally, PostgreSQL in production)."""
 from __future__ import annotations
 
 import hashlib
 import os
+import threading
 from datetime import datetime, timezone
 from typing import Any, Optional
+
+from .db import load_state, save_state
 
 
 def _seed_hash(password: str) -> str:
@@ -14,12 +17,14 @@ def _seed_hash(password: str) -> str:
 
 
 class DataStore:
-    """Thread-safe in-memory repository holding all MDCP entities."""
+    """Thread-safe repository holding all MDCP entities and syncing to SQLAlchemy."""
 
     def __init__(self) -> None:
-        self.reset()
+        self._lock = threading.RLock()
+        self.reset(persist=False)
+        self.load_from_db()
 
-    def reset(self) -> None:
+    def reset(self, persist: bool = True) -> None:
         self.settings: dict[str, Any] = {
             "allowedTypes": "jpg,jpeg,png,pdf,xlsx,csv,apk,aab",
             "maxUploadMb": 10,
@@ -119,6 +124,68 @@ class DataStore:
         ]
         self.users_by_id: dict[str, dict[str, Any]] = {u["id"]: u for u in seed_users}
         self.users_by_email: dict[str, dict[str, Any]] = {u["email"]: u for u in seed_users}
+        if persist:
+            self.save_to_db()
+
+    def _export_state(self) -> dict[str, Any]:
+        return {
+            "settings": self.settings,
+            "milestones": self.milestones,
+            "departments": self.departments,
+            "mentors": self.mentors,
+            "problems": self.problems,
+            "students": self.students,
+            "teams": self.teams,
+            "tasks": self.tasks,
+            "tickets": self.tickets,
+            "resources": self.resources,
+            "announcements": self.announcements,
+            "notifications": self.notifications,
+            "audit_logs": self.audit_logs,
+            "revoked_refresh_jtis": sorted(self.revoked_refresh_jtis),
+            "import_batches": self.import_batches,
+            "uploads": self.uploads,
+            "users": list(self.users_by_id.values()),
+        }
+
+    def _apply_state(self, data: dict[str, Any]) -> None:
+        for key in (
+            "settings",
+            "milestones",
+            "departments",
+            "mentors",
+            "problems",
+            "students",
+            "teams",
+            "tasks",
+            "tickets",
+            "resources",
+            "announcements",
+            "notifications",
+            "audit_logs",
+            "import_batches",
+            "uploads",
+        ):
+            if key in data:
+                setattr(self, key, data[key])
+        if "revoked_refresh_jtis" in data:
+            self.revoked_refresh_jtis = set(data["revoked_refresh_jtis"])
+        if "users" in data:
+            users = data["users"]
+            self.users_by_id = {u["id"]: u for u in users}
+            self.users_by_email = {u["email"]: u for u in users}
+
+    def load_from_db(self) -> None:
+        with self._lock:
+            saved = load_state()
+            if saved is None:
+                save_state(self._export_state())
+            else:
+                self._apply_state(saved)
+
+    def save_to_db(self) -> None:
+        with self._lock:
+            save_state(self._export_state())
 
     def get_student(self, student_id: str) -> Optional[dict[str, Any]]:
         return next((s for s in self.students if s["id"] == student_id), None)
@@ -146,3 +213,4 @@ class DataStore:
 
 
 store = DataStore()
+
