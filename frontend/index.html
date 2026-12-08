@@ -471,10 +471,8 @@ async function hydrateWorkspace(){
   }catch(_){}
 }
 async function signInAs(email,password){
-  const pwMap={'aarav.sharma@rvce.edu.in':'Student@123','firstlogin.student@rvce.edu.in':'Student@123','vikram.rao@rvce.edu.in':'Mentor@123','admin@rvce.edu.in':'Admin@123','hod.cse@rvce.edu.in':'Hod@123'};
-  const pw=password||pwMap[email.toLowerCase()]||'Student@123';
   try{
-    const res=await api('/auth/login',{method:'POST',body:JSON.stringify({email,password:pw})});
+    const res=await api('/auth/login',{method:'POST',body:JSON.stringify({email,password:password||''})});
     S.token=res.access_token;
     S.user={...res.user,mustChange:res.user.must_change_password};
     if(S.user.mustChange){S.authMode='first_signin';render();return;}
@@ -493,9 +491,9 @@ function renderAuth(){
     return `<div class="auth-wrap"><div class="card auth-card stack">
       <div class="logo"><i style="width:38px;height:38px;border-radius:11px;background:var(--lime);display:grid;place-items:center;color:#13171A">${ic('sun')}</i>mdcp</div>
       <h2 style="font-size:24px;font-weight:500">Forgot password</h2>
-      <p class="mut sm">Enter your institutional email to receive a reset link.</p>
+      <p class="mut sm">Enter your username (Roll No, Name, or Department) to request a reset.</p>
       <form class="stack" onsubmit="event.preventDefault();api('/auth/forgot-password',{method:'POST',body:JSON.stringify({email:this.email.value})}).then(r=>{say(r.message);S.authMode='login';render()}).catch(e=>say(e.message))">
-        <label class="lbl">College email<input name="email" type="email" class="inp" required placeholder="name@rvce.edu.in"></label>
+        <label class="lbl">Username<input name="email" type="text" class="inp" required placeholder="Roll No / Name / Department"></label>
         <button class="btn" type="submit">Send reset link</button>
         <button class="btn g" type="button" onclick="S.authMode='login';render()">Back to sign in</button>
       </form>
@@ -516,23 +514,13 @@ function renderAuth(){
   }
   return `<div class="auth-wrap"><div class="card auth-card stack">
     <div class="row bt"><div class="logo"><i style="width:38px;height:38px;border-radius:11px;background:var(--lime);display:grid;place-items:center;color:#13171A">${ic('sun')}</i>mdcp</div><button class="ib" onclick="theme(document.documentElement.dataset.theme==='dark'?'light':'dark')" aria-label="Toggle theme">${ic('moon')}</button></div>
-    <div><h2 style="font-size:26px;font-weight:500;letter-spacing:-.02em">Mobile Development Coordination Portal</h2><p class="mut sm" style="margin-top:4px">1,024 students · 256 teams of 4 · Mentors, Department Heads & Admin</p></div>
+    <div><h2 style="font-size:26px;font-weight:500;letter-spacing:-.02em">Mobile Development Coordination Portal</h2><p class="mut sm" style="margin-top:4px">1,132 students · 283 teams · 21 mentors · 5 departments</p></div>
     <form class="stack" onsubmit="event.preventDefault();signInAs(this.email.value,this.password.value)">
-      <label class="lbl">College email<input name="email" type="email" class="inp" value="aarav.sharma@rvce.edu.in" required></label>
-      <label class="lbl">Password<input name="password" type="password" class="inp" value="Student@123" required></label>
-      <div class="row bt"><button type="button" class="sm mut" onclick="S.authMode='forgot';render()">Forgot password?</button><button type="button" class="sm" style="font-weight:600" onclick="S.user={id:'CMP',name:'Component Reviewer',role:'admin',dept:'All'};S.authMode='app';S.route='components';render()">Component sheet</button></div>
+      <label class="lbl">Username<input name="email" type="text" class="inp" placeholder="Roll No / Mentor Name / Dept / admin" required></label>
+      <label class="lbl">Password<input name="password" type="password" class="inp" placeholder="Enter password" required></label>
+      <div class="row bt"><button type="button" class="sm mut" onclick="S.authMode='forgot';render()">Forgot password?</button></div>
       <button class="btn" type="submit">Sign in</button>
     </form>
-    <div style="border-top:1px solid var(--track);padding-top:14px">
-      <div class="mut sm" style="margin-bottom:8px">Quick demo role sign-in</div>
-      <div class="row">
-        <button class="chip" onclick="signInAs('aarav.sharma@rvce.edu.in')">Student</button>
-        <button class="chip" onclick="signInAs('firstlogin.student@rvce.edu.in')">First-login Student</button>
-        <button class="chip" onclick="signInAs('vikram.rao@rvce.edu.in')">Mentor</button>
-        <button class="chip" onclick="signInAs('admin@rvce.edu.in')">Admin</button>
-        <button class="chip" onclick="signInAs('hod.cse@rvce.edu.in')">Dept Head</button>
-      </div>
-    </div>
   </div></div>`;
 }
 

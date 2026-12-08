@@ -152,12 +152,12 @@ def main() -> None:
             {
                 "id": stu_id,
                 "name": stu_name,
-                "email": stu_email,
+                "email": stu_id.lower(),
                 "role": "student",
                 "dept": dept,
                 "must_change_password": False,
                 "is_active": True,
-                "password_hash": student_pw,
+                "password_hash": _seed_hash(stu_id.upper()),
             }
         )
 
@@ -213,12 +213,12 @@ def main() -> None:
             {
                 "id": m_obj["id"],
                 "name": m_obj["name"],
-                "email": m_obj["email"],
+                "email": m_obj["name"].lower(),
                 "role": "mentor",
                 "dept": primary_dept,
                 "must_change_password": False,
                 "is_active": True,
-                "password_hash": mentor_pw,
+                "password_hash": _seed_hash(m_obj["name"]),
             }
         )
 
@@ -226,7 +226,7 @@ def main() -> None:
         {
             "id": d,
             "name": DEPT_FULL_NAMES.get(d, d),
-            "head": f"HOD {d}",
+            "head": d,
             "teams": len(dept_teams.get(d, set())),
             "students": dept_students.get(d, 0),
         }
@@ -237,62 +237,27 @@ def main() -> None:
         users.append(
             {
                 "id": f"HOD-{d['id'].upper()}",
-                "name": d["head"],
-                "email": f"hod.{d['id'].lower()}@college.edu.in",
+                "name": d["id"],
+                "email": d["id"].lower(),
                 "role": "department_head",
                 "dept": d["id"],
                 "must_change_password": False,
                 "is_active": True,
-                "password_hash": hod_pw,
+                "password_hash": _seed_hash(d["id"]),
             }
         )
 
-    # Admin + quick-demo aliases so existing login chips work seamlessly
-    first_stu = students_list[0]
-    first_mnt = mentors_list[0]
-    users.extend(
-        [
-            {
-                "id": "ADM-001",
-                "name": "Portal Admin",
-                "email": "admin@rvce.edu.in",
-                "role": "admin",
-                "dept": "All",
-                "must_change_password": False,
-                "is_active": True,
-                "password_hash": admin_pw,
-            },
-            {
-                "id": first_stu["id"],
-                "name": first_stu["name"],
-                "email": "aarav.sharma@rvce.edu.in",
-                "role": "student",
-                "dept": first_stu["dept"],
-                "must_change_password": False,
-                "is_active": True,
-                "password_hash": student_pw,
-            },
-            {
-                "id": first_mnt["id"],
-                "name": first_mnt["name"],
-                "email": "vikram.rao@rvce.edu.in",
-                "role": "mentor",
-                "dept": first_mnt["dept"],
-                "must_change_password": False,
-                "is_active": True,
-                "password_hash": mentor_pw,
-            },
-            {
-                "id": "HOD-IT",
-                "name": "HOD IT",
-                "email": "hod.cse@rvce.edu.in",
-                "role": "department_head",
-                "dept": "IT",
-                "must_change_password": False,
-                "is_active": True,
-                "password_hash": hod_pw,
-            },
-        ]
+    users.append(
+        {
+            "id": "ADM-001",
+            "name": "Admin",
+            "email": "admin",
+            "role": "admin",
+            "dept": "All",
+            "must_change_password": False,
+            "is_active": True,
+            "password_hash": _seed_hash("admin@321"),
+        }
     )
 
     teams_list = [teams_map[k] for k in sorted(teams_map.keys())]
