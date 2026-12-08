@@ -1078,19 +1078,20 @@ async function handleDropFile(dz,file){
     }
     say(`Loaded ${file.name} (${kb} KB)`); openImportStep2(); return;
   }
+  let uploaded=null;
   if(S.token){
     try{
       const fd=new FormData();fd.append('file',file);
-      await api('/uploads',{method:'POST',body:fd});
+      uploaded=await api('/uploads',{method:'POST',body:fd});
     }catch(err){say(err.message);return;}
   }
   if(kind==='task'||kind==='ticket'){
     const form=dz.closest('form');
     const inp=form?.querySelector(kind==='task'?'input[name=ev]':'input[name=img]');
-    if(inp)inp.value=file.name;
+    if(inp)inp.value=uploaded?.url||file.name;
   }
   const lbl=dz.querySelector('div');
-  if(lbl)lbl.textContent=`Attached: ${file.name} (${kb} KB)`;
+  if(lbl)lbl.innerHTML=uploaded?.url?`Attached: <a href="${esc(uploaded.url)}" target="_blank" rel="noopener">${esc(file.name)}</a> (${kb} KB)`:`Attached: ${esc(file.name)} (${kb} KB)`;
   say(`Uploaded ${file.name} (${kb} KB)`);
 }
 document.addEventListener('click',e=>{
