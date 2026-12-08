@@ -2,16 +2,23 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import os
 import re
 import sys
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(BACKEND_DIR))
-
-from app.store import _seed_hash, store  # noqa: E402
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 CSV_PATH = BACKEND_DIR / "data" / "college_projects.csv"
+
+
+def _seed_hash(password: str) -> str:
+    salt = os.urandom(16).hex()
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+    return f"{salt}${dk}"
 
 DEPT_FULL_NAMES = {
     "IT": "Information Technology",
@@ -67,14 +74,12 @@ def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", ".", s.lower()).strip(".")
 
 
-def main() -> None:
+def main(target_store=None) -> None:
+    if target_store is None:
+        from app.store import store as target_store
+
     rows = list(csv.DictReader(CSV_PATH.open(encoding="utf-8")))
     assert len(rows) > 0, "CSV is empty"
-
-    student_pw = _seed_hash("Student@123")
-    mentor_pw = _seed_hash("Mentor@123")
-    admin_pw = _seed_hash("Admin@123")
-    hod_pw = _seed_hash("Hod@123")
 
     mentors_map: dict[str, dict] = {}
     mentor_dept_counts: dict[str, dict[str, int]] = {}
@@ -263,17 +268,17 @@ def main() -> None:
     teams_list = [teams_map[k] for k in sorted(teams_map.keys())]
     problems_list = [problems_map[k] for k in sorted(problems_map.keys())]
 
-    store.departments = departments_list
-    store.mentors = mentors_list
-    store.students = students_list
-    store.teams = teams_list
-    store.problems = problems_list
-    store.tasks = []
-    store.tickets = []
-    store.users_by_id = {u["id"]: u for u in users}
-    store.users_by_email = {u["email"]: u for u in users}
-    store.log_audit("System", "import_csv", "All", f"Imported {len(students_list)} students, {len(teams_list)} teams, {len(mentors_list)} mentors into Neon")
-    store.save_to_db()
+    target_store.departments = departments_list
+    target_store.mentors = mentors_list
+    target_store.students = students_list
+    target_store.teams = teams_list
+    target_store.problems = problems_list
+    target_store.tasks = []
+    target_store.tickets = []
+    target_store.users_by_id = {u["id"]: u for u in users}
+    target_store.users_by_email = {u["email"]: u for u in users}
+    target_store.log_audit("System", "import_csv", "All", f"Imported {len(students_list)} students, {len(teams_list)} teams, {len(mentors_list)} mentors into Neon")
+    target_store.save_to_db()
 
     print(
         f"IMPORTED TO NEON: {len(students_list)} students, {len(teams_list)} teams, "

@@ -186,7 +186,7 @@ class DataStore:
                 csv_path = Path(__file__).resolve().parents[1] / "data" / "college_projects.csv"
                 if csv_path.is_file():
                     from scripts.import_college_csv import main as seed_csv
-                    seed_csv()
+                    seed_csv(self)
                     return
                 save_state(self._export_state())
             else:
