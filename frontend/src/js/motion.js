@@ -67,20 +67,23 @@ function pressUp() {
   });
 }
 
-/* ---------- #05 magnetic buttons (.btn / .btn-open, desktop only) ---------- */
+/* ---------- #05 magnetic buttons (.btn / .btn-open, desktop only) ----------
+   Apple-style navbar: the same pull applies to the nav links and the logo,
+   with a smaller shift (±6px) so the pill bar stays visually steady. */
 let _magnet = null;
 function magnetMove(e) {
   if (!finePointer() || reducedMotion()) return;
-  const el = e.target.closest?.('.btn, .btn-open');
+  const el = e.target.closest?.('.btn, .btn-open, .nav button, .logo');
   if (!el || el.disabled) {
     if (_magnet) { const m = _magnet; _magnet = null; gsap.to(m, { x: 0, y: 0, duration: 0.5, ease: 'elastic.out(1,0.4)', overwrite: 'auto' }); }
     return;
   }
   if (_magnet && _magnet !== el) gsap.to(_magnet, { x: 0, y: 0, duration: 0.4, ease: 'power3.out', overwrite: 'auto' });
   _magnet = el;
+  const amp = el.closest('.nav, .logo') ? 6 : 10;
   const r = el.getBoundingClientRect();
-  const dx = Math.max(-10, Math.min(10, ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * 10));
-  const dy = Math.max(-10, Math.min(10, ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * 10));
+  const dx = Math.max(-amp, Math.min(amp, ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * amp));
+  const dy = Math.max(-amp, Math.min(amp, ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * amp));
   gsap.to(el, { x: dx, y: dy, duration: 0.3, ease: 'power3.out', overwrite: 'auto' });
 }
 function magnetOut(e) {
@@ -447,12 +450,176 @@ export function deleteUploadWithUndo(id) {
   }
 }
 
+/* ---------- Apple-style navbar: expanding header search ----------
+   The header search (views.js render(), .hd-search) expands from a round
+   icon into a pill input with a spring width (CSS). Typing runs the same
+   team/student/ticket search as the palette and shows results in a
+   popover under the input. Escape / the × button collapses it; blur
+   collapses it only when the query is empty. Open state + query live on
+   S (_hdSearchOpen/_hdSearchQuery) so a re-render (e.g. the 60s live
+   refresh) preserves them and afterRender() below restores focus. */
+const _hdEsc = (s) => (window.esc ? window.esc(s) : String(s ?? ''));
+function hdSearchInput() { return document.getElementById('hdSearchInp'); }
+function hdSearchQuery() {
+  const S = window.S; if (!S) return [];
+  const q = (S._hdSearchQuery || '').toLowerCase().trim();
+  if (!q) return [];
+  const role = S.user?.role;
+  return [
+    ...S.teams.filter((t) => (t.id + t.name).toLowerCase().includes(q)).map((t) => ['Team', `${t.id} · ${t.name}`, role === 'student' ? 'team' : role === 'mentor' ? 'mentor_teams' : 'adm_teams']),
+    ...S.students.filter((s) => (s.name + s.id).toLowerCase().includes(q)).map((s) => ['Student', `${s.name} · ${s.id}`, role === 'admin' ? 'adm_students' : 'home']),
+    ...S.tickets.filter((t) => (t.id + t.title).toLowerCase().includes(q)).map((t) => ['Ticket', `${t.id} · ${t.title}`, role === 'student' ? 'tickets' : role === 'mentor' ? 'mentor_tickets' : 'adm_tickets']),
+  ].slice(0, 8);
+}
+function hdSearchShow() {
+  const S = window.S; const inp = hdSearchInput();
+  document.querySelector('.pop.hd-search-pop')?.remove();
+  if (!S || !inp) return;
+  const q = (S._hdSearchQuery || '').trim();
+  if (!q) return;
+  const res = hdSearchQuery();
+  const html = res.length
+    ? res.map((x) => `<button class="mi" onclick="closeAll();hdSearchGo('${x[2]}')"><span class="tag">${x[0]}</span><span>${_hdEsc(x[1])}</span></button>`).join('')
+    : '<div class="empty">No results found.</div>';
+  const p = window.pop?.(html, inp);
+  if (p) { p.classList.add('hd-search-pop'); p.style.minWidth = '280px'; }
+}
+export function hdSearchGo(route) {
+  window.go?.(route);
+  hdSearchClose();
+}
+export function hdSearchOpen() {
+  const S = window.S; if (!S || S._hdSearchOpen) { hdSearchInput()?.focus(); return; }
+  S._hdSearchOpen = true;
+  window.render?.();
+  requestAnimationFrame(() => {
+    const inp = hdSearchInput();
+    if (inp) { inp.focus(); const v = inp.value; try { inp.setSelectionRange(v.length, v.length); } catch (_) {} }
+  });
+}
+export function hdSearchClose(clear = true) {
+  const S = window.S; if (!S) return;
+  S._hdSearchOpen = false;
+  if (clear) S._hdSearchQuery = '';
+  document.querySelector('.pop.hd-search-pop')?.remove();
+  window.render?.();
+}
+function hdSearchInit() {
+  document.addEventListener('click', (e) => {
+    if (e.target.closest?.('#bSearch')) { hdSearchOpen(); return; }
+    if (e.target.closest?.('#bSearchX')) { hdSearchClose(); }
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target?.id !== 'hdSearchInp') return;
+    const S = window.S; if (!S) return;
+    S._hdSearchQuery = e.target.value;
+    hdSearchShow();
+  });
+  document.addEventListener('focusin', (e) => {
+    if (e.target?.id !== 'hdSearchInp') return;
+    const S = window.S;
+    if (S?._hdSearchOpen && (S._hdSearchQuery || '').trim()) hdSearchShow();
+  });
+  document.addEventListener('keydown', (e) => {
+    const S = window.S;
+    if (e.target?.id === 'hdSearchInp' && e.key === 'Enter') {
+      e.preventDefault();
+      const res = hdSearchQuery();
+      if (res.length) { window.closeAll?.(); hdSearchGo(res[0][2]); }
+      return;
+    }
+    if (e.key !== 'Escape' || !S?._hdSearchOpen) return;
+    if (document.querySelector('.scrim')) return; // a modal owns this Escape
+    hdSearchClose();
+  });
+  document.addEventListener('focusout', (e) => {
+    const S = window.S;
+    if (!S?._hdSearchOpen) return;
+    const wrap = document.querySelector('.hd-search');
+    if (!wrap || wrap.contains(e.relatedTarget)) return;
+    setTimeout(() => {
+      const S2 = window.S;
+      if (!S2?._hdSearchOpen) return;
+      const inp = hdSearchInput();
+      if (inp && inp.value.trim()) return; // keep open while a query is typed
+      if (document.querySelector('.hd-search')?.contains(document.activeElement)) return;
+      hdSearchClose();
+    }, 150);
+  });
+}
+
+/* ---------- upload morph: idle -> uploading -> success -> idle ----------
+   Wired into views.js handleDropFile() around the real api('/uploads')
+   call: Start shows the lime progress fill easing toward 90% while the
+   request is in flight; Done completes it to 100%, flashes the success
+   (or failure) state, then restores the dropzone — the caller supplies
+   the final label so the "Attached: …" text is never clobbered. The
+   animated-undo delete flow is untouched (it hooks DELETE, not upload). */
+export function motionUploadStart(dz) {
+  if (!dz || dz.dataset.upState === 'uploading') return null;
+  const label = dz.querySelector(':scope > div');
+  const ctrl = { dz, origLabel: label ? label.innerHTML : null, bar: null, tween: null };
+  dz.dataset.upState = 'uploading';
+  dz.classList.add('up-uploading');
+  const bar = document.createElement('div');
+  bar.className = 'dz-progress';
+  bar.innerHTML = '<i></i>';
+  dz.append(bar);
+  ctrl.bar = bar;
+  if (label) label.textContent = 'Uploading…';
+  const fill = bar.firstChild;
+  if (reducedMotion()) { fill.style.width = '90%'; }
+  else { ctrl.tween = gsap.to(fill, { width: '90%', duration: 2.4, ease: 'power2.out', overwrite: 'auto' }); }
+  return ctrl;
+}
+export function motionUploadDone(dz, ok, ctrl, finalLabel) {
+  if (!dz) return;
+  const bar = ctrl?.bar || dz.querySelector('.dz-progress');
+  const fill = bar?.firstChild;
+  const finish = () => {
+    if (!dz.isConnected) return;
+    dz.classList.remove('up-uploading', 'up-done', 'up-fail');
+    dz.querySelector('.dz-progress')?.remove();
+    delete dz.dataset.upState;
+    if (finalLabel != null) {
+      const label = dz.querySelector(':scope > div');
+      if (label) label.innerHTML = finalLabel;
+    }
+  };
+  if (!bar || !fill) { finish(); return; }
+  if (ctrl?.tween) ctrl.tween.kill();
+  const label = dz.querySelector(':scope > div');
+  if (ok) {
+    dz.classList.add('up-done');
+    if (label) label.textContent = '✓ Uploaded';
+  } else {
+    dz.classList.add('up-fail');
+    if (label) label.textContent = 'Upload failed — try again';
+    if (finalLabel == null) {
+      setTimeout(() => {
+        if (!dz.isConnected) return;
+        const l = dz.querySelector(':scope > div');
+        if (l && ctrl?.origLabel != null) l.innerHTML = ctrl.origLabel;
+      }, 1400);
+    }
+  }
+  if (reducedMotion()) { fill.style.width = '100%'; setTimeout(finish, ok ? 900 : 1400); return; }
+  gsap.to(fill, { width: '100%', duration: ok ? 0.35 : 0.2, ease: 'power2.out', overwrite: 'auto', onComplete: () => setTimeout(finish, ok ? 900 : 1400) });
+}
+
 /* ---------- after-render sweep (#02, #03, #11) ---------- */
 let _sweepQueued = false;
 function afterRender() {
   layoutSegs();
   runCounters();
   setupTaskDrag();
+  // Header search: a re-render (e.g. the 60s live refresh) replaces the
+  // input and drops focus to <body> — restore it, caret at the end.
+  const S = window.S;
+  if (S?._hdSearchOpen && document.activeElement === document.body) {
+    const inp = document.getElementById('hdSearchInp');
+    if (inp) { inp.focus(); const v = inp.value; try { inp.setSelectionRange(v.length, v.length); } catch (_) {} }
+  }
 }
 function scheduleSweep() {
   if (_sweepQueued) return;
@@ -484,10 +651,12 @@ export function initMotion() {
   });
 
   // #08: icon-button labels on hover (fine pointer) / focus-visible.
+  // The header-search × lives inside the expanded input; its label
+  // would float over the typed query, so it is excluded here.
   document.addEventListener('mouseover', (e) => {
     if (!finePointer()) return;
     const el = e.target.closest?.('.ib, .rb');
-    if (el && !el.closest('.rail')) ibShow(el);
+    if (el && !el.closest('.rail') && !el.closest('.hd-search-x')) ibShow(el);
   });
   document.addEventListener('mouseout', (e) => {
     const el = e.target.closest?.('.ib, .rb');
@@ -495,7 +664,7 @@ export function initMotion() {
   });
   document.addEventListener('focusin', (e) => {
     const el = e.target.closest?.('.ib, .rb');
-    if (el && el.matches(':focus-visible') && !el.closest('.rail')) ibShow(el);
+    if (el && el.matches(':focus-visible') && !el.closest('.rail') && !el.closest('.hd-search-x')) ibShow(el);
   });
   document.addEventListener('focusout', ibHide);
   document.addEventListener('scroll', ibHide, true);
@@ -509,5 +678,7 @@ export function initMotion() {
 
   // Re-run the sweep after every render (render() replaces #shell/#app).
   new MutationObserver(scheduleSweep).observe(document.body, { childList: true, subtree: true });
+  // Apple-style navbar: expanding header search (listeners are delegated).
+  hdSearchInit();
   afterRender();
 }
