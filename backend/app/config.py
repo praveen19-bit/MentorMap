@@ -75,6 +75,13 @@ class Settings(BaseSettings):
     # If unset, a fresh production DB starts with NO users at all.
     admin_email: str = ""
     admin_initial_password: str = ""
+    # At-risk thresholds (PRD §11.3; read by the core worker via
+    # getattr(settings, ...) with the same defaults).
+    at_risk_no_update_days: int = 7
+    at_risk_submission_deadline_days: int = 7
+    # Optional ClamAV virus scanning for uploads (PRD §9 file safety).
+    # Disabled by default; see services.storage.scan_upload().
+    virus_scan_enabled: bool = False
 
 
 settings = Settings()

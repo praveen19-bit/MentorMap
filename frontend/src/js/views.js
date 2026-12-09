@@ -1,9 +1,9 @@
 /* All views: auth, student / mentor / admin / HOD renderers, shell &
    navigation, and the global event wiring. Moved verbatim from
    frontend/index.html (lines 876-1613). */
-import { S, $, $$, esc, ic, av, ini, rb, stat, hdr, ring, stPill, dd } from './state.js';
+import { S, $, $$, esc, ic, av, ini, rb, stat, hdr, ring, stPill, dd, fmtDate, histItem } from './state.js';
 import { api, signInAs, hydrateWorkspace } from './api.js';
-import { say, closeAll, pop, modal, theme, exportCsv, palette } from './components.js';
+import { say, closeAll, pop, modal, theme, exportCsv, palette, downloadFile } from './components.js';
 
 /* Public portal counts for the sign-in page, from GET /api/v1/public/stats
    (unauthenticated, database-backed). The stats line is hidden while
@@ -25,10 +25,10 @@ export function renderAuth(){
     return `<div class="auth-wrap"><div class="card auth-card stack">
       <div class="logo"><i>${ic('sun')}</i>mdcp</div>
       <h2 class="title-lg">Forgot password</h2>
-      <p class="mut sm">Enter your username (Roll No, Name, or Department) to request a reset.</p>
+      <p class="mut sm">Enter your registered email or Student ID / roll number. An administrator will reset your password — no reset email is sent automatically.</p>
       <form class="stack" onsubmit="event.preventDefault();api('/auth/forgot-password',{method:'POST',body:JSON.stringify({email:this.email.value})}).then(r=>{say(r.message);S.authMode='login';render()}).catch(e=>say(e.message))">
-        <label class="lbl">Username<input name="email" type="text" class="inp" required placeholder="Roll No / Name / Department"></label>
-        <button class="btn" type="submit">Send reset link</button>
+        <label class="lbl">Email or Student ID<input name="email" type="text" class="inp" required placeholder="you@college.edu or 1RV23CS014"></label>
+        <button class="btn" type="submit">Request password reset</button>
         <button class="btn g" type="button" onclick="S.authMode='login';render()">Back to sign in</button>
       </form>
     </div></div>`;
@@ -49,9 +49,9 @@ export function renderAuth(){
   return `<div class="auth-wrap"><div class="card auth-card stack">
     <div class="row bt"><div class="logo"><i>${ic('sun')}</i>mdcp</div><button class="ib" onclick="theme(document.documentElement.dataset.theme==='dark'?'light':'dark')" aria-label="Toggle theme">${ic('moon')}</button></div>
     <div><h2 class="title-lg">Mobile Development Coordination Portal</h2>${publicStatsLine()}</div>
-    <div class="row"><span class="mut sm">Sign in with your college account.</span></div>
+    <div class="row"><span class="mut sm">Sign in with your college account — email or Student ID / roll number.</span></div>
     <form class="stack" onsubmit="event.preventDefault();signInAs(this.email.value,this.password.value)">
-      <label class="lbl">Username<input name="email" type="text" class="inp" placeholder="Roll No / Mentor Name / Dept / admin" required></label>
+      <label class="lbl">Email or Student ID<input name="email" type="text" class="inp" placeholder="you@college.edu or 1RV23CS014" required></label>
       <label class="lbl">Password<input name="password" type="password" class="inp" placeholder="Your password" required></label>
       <div class="row bt"><button type="button" class="sm mut" onclick="S.authMode='forgot';render()">Forgot password?</button></div>
       <button class="btn" type="submit">Sign in</button>
@@ -63,6 +63,90 @@ export function renderAuth(){
 export const myTeam=()=>{const id=S.user&&S.user.teamId;if(!id)return null;return S.teams.find(t=>t.id===id)||null;};
 export const myMentor=t=>t?S.mentors.find(m=>m.id===t.mentorId)||null:null;
 export const myProblem=t=>t?S.problems.find(p=>p.id===t.problemId)||null:null;
+/* At-risk is computed server-side and rendered as-is — never derived
+   client-side. The status fallback only covers teams from the old
+   backend, which had no atRisk field at all. */
+export const isAtRisk=t=>!!t&&(t.atRisk===true||(t.atRisk==null&&t.status==='At risk'));
+export const atRiskReasons=t=>Array.isArray(t?.atRiskReasons)?t.atRiskReasons:[];
+export const atRiskPill=t=>isAtRisk(t)?stPill('At risk'):'';
+export const atRiskReasonsHtml=t=>{const r=atRiskReasons(t);return r.length?`<div class="mut sm">${esc(r.join(' · '))}</div>`:'';};
+/* Linked milestone name for a task (tasks carry an optional milestoneId). */
+export const milestoneNameFor=t=>{if(!t||!t.milestoneId)return null;const m=S.milestones.find(x=>x.id===t.milestoneId);return m?m.name:t.milestoneId;};
+/* Per-team milestone review state. The review endpoint returns the team,
+   so the stored shape may be a map or a list — read both. */
+export function milestoneReviewFor(team,mid){
+  if(!team) return null;
+  const mr=team.milestoneReviews||team.milestone_reviews||team.milestones;
+  if(!mr) return null;
+  let e=null;
+  if(Array.isArray(mr)) e=mr.find(x=>x.id===mid||x.milestoneId===mid||x.milestone_id===mid);
+  else e=mr[mid];
+  if(!e) return null;
+  if(typeof e==='string') return {status:e,comment:''};
+  return {status:e.status||e.reviewStatus||e.state||'',comment:e.comment||e.feedback||''};
+}
+export function normReviewStatus(s){
+  const v=String(s||'').toLowerCase().replace(/_/g,' ');
+  if(v==='approve'||v==='approved') return 'Approved';
+  if(v==='reject'||v==='rejected') return 'Rejected';
+  if(v==='request changes'||v==='changes requested') return 'Changes requested';
+  if(v==='pending') return 'Pending';
+  return s||'Pending';
+}
+/* Milestone review panel for one team: weight, review status, comment
+   input and Approve / Request changes / Reject. `prefix` keeps the
+   comment input ids unique when the panel appears twice on a page. */
+export function milestoneReviewBlock(team,prefix){
+  if(!team) return '<div class="empty sm">No team selected.</div>';
+  return S.milestones.map(m=>{
+    const rs=milestoneReviewFor(team,m.id);
+    const st=normReviewStatus(rs?.status);
+    return `<div class="stack"><div class="row bt row-sep"><div><b>${esc(m.name)}</b><div class="mut sm">${esc(m.id)} · ${m.weight}% weight</div>${rs?.comment?`<div class="mut sm">“${esc(rs.comment)}”</div>`:''}</div>${stPill(st)}</div>
+    <div class="row"><input id="${prefix}-c-${m.id}" class="inp grow" placeholder="Review comment (optional)"><button class="btn s" onclick="reviewMilestone('${m.id}','${team.id}','approve','${prefix}-c-${m.id}')">Approve</button><button class="btn s g" onclick="reviewMilestone('${m.id}','${team.id}','request_changes','${prefix}-c-${m.id}')">Request changes</button><button class="btn s d" onclick="reviewMilestone('${m.id}','${team.id}','reject','${prefix}-c-${m.id}')">Reject</button></div></div>`;
+  }).join('');
+}
+export function reviewMilestone(mid,teamId,decision,inputId){
+  const comment=inputId?(document.getElementById(inputId)?.value||'').trim():'';
+  api(`/milestones/${mid}/review`,{method:'POST',body:JSON.stringify({teamId,decision,comment})}).then(u=>{
+    const i=S.teams.findIndex(t=>t.id===teamId);
+    if(i>=0&&u&&typeof u==='object')S.teams[i]=u;
+    say(decision==='approve'?'Milestone approved':decision==='reject'?'Milestone rejected':'Changes requested');
+    render();
+  }).catch(e=>say(e.message));
+}
+/* Copy a shown-once temporary password to the clipboard. */
+export function copyTempPassword(txt){
+  const done=()=>say('Copied to clipboard');
+  const fallback=()=>{const ta=document.createElement('textarea');ta.value=txt;document.body.append(ta);ta.select();try{document.execCommand('copy');done();}catch(_){say('Copy failed — select the password manually');}ta.remove();};
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(txt).then(done).catch(fallback);
+  else fallback();
+}
+export function showTempPassword(title,temp,extra){
+  modal(title,'Temporary password — shown only once.',`<div class="stack"><p class="mut sm">Share this password with the user through a secure channel. It will not be shown again.</p>${extra?`<p class="sm">${esc(extra)}</p>`:''}<div class="row"><input id="temp-pw" class="inp grow" readonly value="${esc(temp)}"><button class="btn s" type="button" onclick="copyTempPassword(document.getElementById('temp-pw').value)">Copy</button></div><div class="fa"><button class="btn" type="button" onclick="closeAll()">Done</button></div></div>`);
+}
+/* "Include phone numbers" export option — admins only, logged server-side. */
+export function phoneExportOpt(){
+  if(!S.user||S.user.role!=='admin') return '';
+  return `<label class="row sm"><input type="checkbox" ${S.exportIncludePhone?'checked':''} onchange="S.exportIncludePhone=this.checked"> Include phone numbers <span class="mut sm">(admin only, logged)</span></label>`;
+}
+/* Submission review card (mentor + department head): feedback textarea
+   next to the Accept / Request changes / Reject decision. */
+export function submissionReviewCard(t){
+  const sub=t.submission||{};
+  return `<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.name)}</b>${stPill(sub.status||'Missing')}</div>
+  <div class="mut sm">${esc(sub.githubUrl||'No repository URL')}${sub.demoVideo?` · <a href="${esc(sub.demoVideo)}" target="_blank" rel="noopener">Demo video</a>`:''}${sub.submitted_at?` · Submitted ${esc(fmtDate(sub.submitted_at))}`:''}${sub.version?` · v${esc(sub.version)}`:''}</div>
+  <label class="lbl">Feedback<textarea class="inp" id="fb-${t.id}" placeholder="Feedback for the team…">${esc(sub.feedback||'')}</textarea></label>
+  <div class="row"><button class="btn s" onclick="reviewSubmission('${t.id}','accept')">Accept</button><button class="btn s g" onclick="reviewSubmission('${t.id}','changes_requested')">Request changes</button><button class="btn s d" onclick="reviewSubmission('${t.id}','reject')">Reject</button></div></article>`;
+}
+export function reviewSubmission(teamId,decision){
+  const fb=document.getElementById('fb-'+teamId)?.value||'';
+  api(`/submissions/${teamId}/review`,{method:'POST',body:JSON.stringify({decision,feedback:fb})}).then(u=>{
+    const t=S.teams.find(x=>x.id===teamId);
+    if(t&&u&&typeof u==='object')t.submission=u;
+    say(decision==='accept'?'Submission accepted':decision==='reject'?'Submission rejected':'Changes requested');
+    render();
+  }).catch(e=>say(e.message));
+}
 
 /* ==================== STUDENT (SECTIONS 2 & 3) ==================== */
 export function renderStudentHome(){
@@ -78,13 +162,15 @@ export function renderStudentHome(){
   <div class="g-ov">
     <div class="stack">
       <section class="card qcard">
-        <div class="ch"><h2>Milestone progress</h2>${stPill(tm.status)}</div>
+        <div class="ch"><h2>Milestone progress</h2>${stPill(tm.status)} ${atRiskPill(tm)}</div>
         <div class="row gap-20">
           ${ring(tm.progress,138,'#A8D83A',`<div><b class="ring-num">${tm.progress}%</b><br><span class="mut sm">complete</span></div>`,16,'var(--qb)')}
           <div class="grow">
             <div class="mut sm">Current milestone</div>
             <div class="lead">${esc(tm.milestone)}</div>
             <div class="mut sm">Mentor: <b>${esc(mn?mn.name:'No mentor assigned')}</b></div>
+            <div class="mut sm">Progress is weighted by approved milestones.</div>
+            ${atRiskReasonsHtml(tm)}
             <div class="row mt-12"><button class="btn s" onclick="go('team')">My team</button><button class="btn s g" onclick="go('brief')">Project brief</button></div>
           </div>
         </div>
@@ -108,9 +194,11 @@ export function renderStudentTeam(){
   return hdr(`${esc(tm.id)}<br>${esc(tm.name)}`,stat('users',`${members.length}/4`,'Team members')+stat('user',mn?mn.name:'No mentor assigned','Assigned mentor'))+`
   <div class="grid2">
     <section class="card stack">
-      <div class="ch"><h2>Team links</h2>${stPill(tm.status)}</div>
+      <div class="ch"><h2>Team links</h2>${stPill(tm.status)} ${atRiskPill(tm)}</div>
       <p class="mut sm">Mentor: <b>${esc(mn?mn.name:'No mentor assigned')}</b>${mn?` (${esc(mn.email)})`:''}</p>
-      <div class="row"><a class="btn" href="${esc(tm.whatsapp)}" target="_blank" rel="noopener">Join WhatsApp group</a><a class="btn g" href="${esc(tm.github)}" target="_blank" rel="noopener">GitHub repository</a></div>
+      ${atRiskReasonsHtml(tm)}
+      ${tm.whatsapp||tm.github?`<div class="row">${tm.whatsapp?`<a class="btn" href="${esc(tm.whatsapp)}" target="_blank" rel="noopener">Join WhatsApp group</a>`:''}${tm.github?`<a class="btn g" href="${esc(tm.github)}" target="_blank" rel="noopener">GitHub repository</a>`:''}</div>`:`<p class="mut sm">No approved group or repository link has been recorded for this team yet — your mentor or an admin will add it.</p>`}
+      <p class="mut sm">Links shown here are the ones recorded by your mentor or an admin.</p>
     </section>
     <section class="card stack">
       <div class="ch"><h2>4 Team members</h2></div>
@@ -173,10 +261,11 @@ export function renderStudentTasks(){
       <div class="grid2">
         <section class="card stack">
           <div class="ch"><h2>${esc(tk.title)}</h2>${stPill(tk.status)}</div>
-          <div class="mut sm">${esc(tk.id)} · Due ${esc(tk.due)}</div>
+          <div class="mut sm">${esc(tk.id)} · Due ${esc(tk.due)}${milestoneNameFor(tk)?` · Milestone: ${esc(milestoneNameFor(tk))}`:''}</div>
           <div class="progress"><i style="width:${tk.progress}%"></i></div>
-          <form class="stack" onsubmit="event.preventDefault();const p=Math.min(100,Math.max(0,+this.prog.value));api('/tasks/${tk.id}/progress',{method:'POST',body:JSON.stringify({progress:p,note:this.note.value,evidence:this.ev.value})}).then(u=>{Object.assign(S.tasks.find(i=>i.id==='${tk.id}'),u);say('Progress updated');render()}).catch(e=>say(e.message))">
-            <label class="lbl">Progress (%)<input name="prog" type="number" min="0" max="100" class="inp" value="${tk.progress}"></label>
+          <div class="mut sm">Task progress: <b>${tk.progress}%</b> — progress is set by milestone reviews, not by typing a number.</div>
+          <form class="stack" onsubmit="event.preventDefault();api('/tasks/${tk.id}/progress',{method:'POST',body:JSON.stringify({status:this.st.value,note:this.note.value,evidence:this.ev.value})}).then(u=>{Object.assign(S.tasks.find(i=>i.id==='${tk.id}'),u);say('Progress updated');render()}).catch(e=>say(e.message))">
+            <label class="lbl">Status update<select name="st" class="inp"><option ${tk.status==='Pending review'?'selected':''}>Pending review</option><option ${tk.status!=='Pending review'?'selected':''}>In progress</option></select></label>
             <label class="lbl">Progress note<textarea name="note" class="inp" placeholder="What did you complete?"></textarea></label>
             <label class="lbl">Evidence upload<input name="ev" class="inp" value="${esc(tk.evidence)}" placeholder="screenshot.png or build.apk"></label>
             <div class="dropzone" data-drop="task"><input type="file" hidden>${ic('up')}<div class="sm mt-6 fw500">Drag & drop evidence file here, or click to browse</div></div>
@@ -184,15 +273,15 @@ export function renderStudentTasks(){
           </form>
         </section>
         <div class="stack">
-          <section class="card stack"><div class="ch"><h2>Mentor comments</h2></div>${tk.comments.length?tk.comments.map(c=>`<div><b>${esc(c.by)}</b> <span class="mut sm">· ${esc(c.at)}</span><p class="mt-4">${esc(c.text)}</p></div>`).join(''):'<div class="mut sm">No comments yet.</div>'}</section>
-          <section class="card stack"><div class="ch"><h2>History</h2></div><div class="timeline">${tk.history.map(h=>`<div class="tl-item sm">${esc(h)}</div>`).join('')}</div></section>
+          <section class="card stack"><div class="ch"><h2>Mentor comments</h2></div>${tk.comments.length?tk.comments.map(c=>`<div><b>${esc(c.by)}</b>${c.at?` <span class="mut sm">· ${esc(fmtDate(c.at))}</span>`:''}<p class="mt-4">${esc(c.text)}</p></div>`).join(''):'<div class="mut sm">No comments yet.</div>'}</section>
+          <section class="card stack"><div class="ch"><h2>History</h2></div><div class="timeline">${tk.history.map(histItem).join('')}</div></section>
         </div>
       </div>
     </div>`;
   }
   const list=S.tasks.filter(t=>t.teamId===(tm&&tm.id));
   return hdr('Team<br>Tasks',stat('task',list.length,'Total tasks')+stat('bolt',list.filter(t=>t.status==='Overdue').length,'Overdue'))+
-  `<div class="grid2">${list.map(t=>`<article class="card stack clickable" onclick="S.subView={type:'task',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · Due ${esc(t.due)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3><div class="progress"><i style="width:${t.progress}%"></i></div><div class="row bt sm mut"><span>${t.progress}% complete</span><span>Open detail →</span></div></article>`).join('')}</div>`;
+  `<div class="grid2">${list.map(t=>`<article class="card stack clickable" onclick="S.subView={type:'task',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · Due ${esc(t.due)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3>${milestoneNameFor(t)?`<span class="tag">${esc(milestoneNameFor(t))}</span>`:''}<div class="progress"><i style="width:${t.progress}%"></i></div><div class="row bt sm mut"><span>${t.progress}% complete</span><span>Open detail →</span></div></article>`).join('')}</div>`;
 }
 
 export function renderStudentTickets(){
@@ -206,12 +295,12 @@ export function renderStudentTickets(){
       <div class="grid2">
         <section class="card stack">
           <div class="ch"><h2>${esc(t.title)}</h2>${stPill(t.status)}</div>
-          <div class="mut sm">${esc(t.id)} · ${esc(t.category)} · Priority: ${esc(t.priority)}</div>
+          <div class="mut sm">${esc(t.id)} · ${esc(t.category)} · Priority: ${esc(t.priority)}${t.createdAt?` · Created ${esc(fmtDate(t.createdAt))}`:''}</div>
           <p>${esc(t.desc)}</p>
           ${t.image?`<span class="tag">Attachment: ${esc(t.image)}</span>`:''}
           ${t.status==='Resolved'?`<button class="btn" onclick="api('/tickets/${t.id}/confirm',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${t.id}'),u);say('Ticket closed');render()}).catch(e=>say(e.message))">Confirm resolved</button>`:''}
         </section>
-        <section class="card stack"><div class="ch"><h2>Timeline</h2></div><div class="timeline">${t.timeline.map(x=>`<div class="tl-item sm">${esc(x)}</div>`).join('')}</div></section>
+        <section class="card stack"><div class="ch"><h2>Timeline</h2></div><div class="timeline">${t.timeline.map(histItem).join('')}</div></section>
       </div>
     </div>`;
   }
@@ -245,7 +334,23 @@ export function renderResources(canManage=false){
   const list=S.resources.filter(r=>(S.resourceCat==='All'||r.category===S.resourceCat)&&(S.resourceStage==='All'||r.stage===S.resourceStage));
   return hdr('Learning<br>Resources',stat('folder',list.length,'Resources available'),canManage?`<button class="btn" onclick="openAddResourceModal()">${ic('plus')}Add resource</button>`:'')+
   `<div class="tb">${dd('Category',S.resourceCat,cats,'setResCat')}${dd('Stage',S.resourceStage,stages,'setResStage')}</div>`+
-  `<div class="grid2">${list.map(r=>`<article class="card stack"><div class="row bt"><span class="tag">${esc(r.category)}</span><span class="tag">${esc(r.stage)}</span></div><h3 class="title-sm">${esc(r.title)}</h3><div class="row bt sm mut push-down"><span>By ${esc(r.by)}</span><a class="btn-open" href="${esc(r.url)}" target="_blank" rel="noopener">Open <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a></div></article>`).join('')}</div>`;
+  `<div class="grid2">${list.map(r=>`<article class="card stack"><div class="row bt"><span class="tag">${esc(r.category)}</span><span class="tag">${esc(r.stage)}</span>${r.status?`<span class="tag">${esc(r.status)}</span>`:''}</div><h3 class="title-sm">${esc(r.title)}</h3><div class="row bt sm mut push-down"><span>By ${esc(r.by)}</span><a class="btn-open" href="${esc(r.url)}" target="_blank" rel="noopener">Open <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a></div>${canManage?`<div class="row"><button class="btn s g" onclick="openEditResourceModal('${r.id}')">Edit</button><button class="btn s d" onclick="confirmDeleteResource('${r.id}','${esc(r.title)}')">Delete</button></div>`:''}</article>`).join('')}</div>`;
+}
+export function openEditResourceModal(rid){
+  const r=S.resources.find(x=>x.id===rid);
+  if(!r){say('Resource not found');return;}
+  modal('Edit resource','Update the resource details, status, or linked document.',`<form class="stack" onsubmit="event.preventDefault();const p={title:this.t.value,category:this.c.value,stage:this.s.value,url:this.u.value,status:this.st.value,uploadId:this.upid.value||undefined};api('/resources/${rid}',{method:'PATCH',body:JSON.stringify(p)}).then(async()=>{await hydrateWorkspace();closeAll();say('Resource updated');render()}).catch(e=>say(e.message))">
+    <label class="lbl">Title<input name="t" class="inp" value="${esc(r.title)}" required></label>
+    <div class="fl"><label class="lbl">Category<select name="c" class="inp">${['Mobile SDK','API / Backend','Architecture','Deployment'].map(c=>`<option ${r.category===c?'selected':''}>${c}</option>`).join('')}</select></label>
+    <label class="lbl">Stage<select name="s" class="inp">${['Foundation','UI & State','Backend & API','Testing & Release'].map(s=>`<option ${r.stage===s?'selected':''}>${s}</option>`).join('')}</select></label></div>
+    <label class="lbl">URL<input name="u" class="inp" value="${esc(r.url||'')}"></label>
+    <label class="lbl">Status<select name="st" class="inp"><option value="published" ${r.status!=='draft'?'selected':''}>Published</option><option value="draft" ${r.status==='draft'?'selected':''}>Draft</option></select></label>
+    <div><span class="lbl">Document upload (optional)</span><div class="dropzone" data-drop="resource"><input type="file" hidden><div class="sm mt-6 fw500">Drag &amp; drop a document here, or click to browse</div></div><input type="hidden" name="upid" value="${esc(r.uploadId||'')}"></div>
+    <div class="fa"><button class="btn" type="submit">Save</button></div>
+  </form>`);
+}
+export function confirmDeleteResource(rid,title){
+  modal('Delete resource','“'+title+'” will be permanently removed.',`<div class="fa"><button class="btn g" onclick="closeAll()">Cancel</button><button class="btn d" onclick="api('/resources/${rid}',{method:'DELETE'}).then(async()=>{await hydrateWorkspace();closeAll();say('Resource deleted');render()}).catch(e=>say(e.message))">Delete resource</button></div>`);
 }
 
 export function renderStudentSubmissions(){
@@ -256,17 +361,21 @@ export function renderStudentSubmissions(){
   <div class="grid2">
     <section class="card stack">
       <div class="ch"><h2>Deliverables checklist</h2>${stPill(sub.status)}</div>
-      <form class="stack" onsubmit="event.preventDefault();const p={githubUrl:this.gh.value,source:this.c1.checked,apk:this.c2.checked,aab:this.c3.checked,docs:this.c4.checked,demo:this.c5.checked};api('/submissions/${tm.id}',{method:'PUT',body:JSON.stringify(p)}).then(u=>{myTeam().submission=u;say('Submission updated');render()}).catch(e=>say(e.message))">
-        <label class="lbl">GitHub repository URL<input name="gh" class="inp" value="${esc(sub.githubUrl)}"></label>
+      <form class="stack" onsubmit="event.preventDefault();const p={githubUrl:this.gh.value,source:this.c1.checked,apk:this.c2.checked,aab:this.c3.checked,docs:this.c4.checked,demoVideo:this.dv.value,apkFileId:this.apkFileId.value||undefined,aabFileId:this.aabFileId.value||undefined,docsFileId:this.docsFileId.value||undefined};api('/submissions/${tm.id}',{method:'PUT',body:JSON.stringify(p)}).then(u=>{myTeam().submission=u;say('Submission updated');render()}).catch(e=>say(e.message))">
+        <label class="lbl">GitHub repository URL<input name="gh" class="inp" value="${esc(sub.githubUrl)}" placeholder="https://github.com/…"></label>
         <label class="row"><input type="checkbox" name="c1" ${sub.source?'checked':''}> Source link verified</label>
         <label class="row"><input type="checkbox" name="c2" ${sub.apk?'checked':''}> Release APK uploaded</label>
         <label class="row"><input type="checkbox" name="c3" ${sub.aab?'checked':''}> Signed AAB uploaded</label>
         <label class="row"><input type="checkbox" name="c4" ${sub.docs?'checked':''}> Technical documentation (PDF)</label>
-        <label class="row"><input type="checkbox" name="c5" ${sub.demo?'checked':''}> 2-min demo video link</label>
+        <label class="lbl">Demo video URL (2-min demo)<input name="dv" class="inp" value="${esc(sub.demoVideo||'')}" placeholder="https://…"></label>
+        <div><span class="lbl">Release APK file</span><div class="dropzone" data-drop="sub-apk"><input type="file" hidden accept=".apk"><div class="sm mt-6 fw500">${sub.apkFileId?`APK attached (upload ${esc(sub.apkFileId)}) — drop a new file to replace`:'Drag & drop the release APK here, or click to browse'}</div></div><input type="hidden" name="apkFileId" value="${esc(sub.apkFileId||'')}"></div>
+        <div><span class="lbl">Signed AAB file</span><div class="dropzone" data-drop="sub-aab"><input type="file" hidden accept=".aab"><div class="sm mt-6 fw500">${sub.aabFileId?`AAB attached (upload ${esc(sub.aabFileId)}) — drop a new file to replace`:'Drag & drop the signed AAB here, or click to browse'}</div></div><input type="hidden" name="aabFileId" value="${esc(sub.aabFileId||'')}"></div>
+        <div><span class="lbl">Documentation file</span><div class="dropzone" data-drop="sub-docs"><input type="file" hidden accept=".pdf,.doc,.docx"><div class="sm mt-6 fw500">${sub.docsFileId?`Docs attached (upload ${esc(sub.docsFileId)}) — drop a new file to replace`:'Drag & drop the documentation here, or click to browse'}</div></div><input type="hidden" name="docsFileId" value="${esc(sub.docsFileId||'')}"></div>
         <button class="btn" type="submit">Update submission</button>
       </form>
     </section>
     <section class="card stack"><div class="ch"><h2>Review feedback</h2></div><p>${esc(sub.feedback||'No feedback recorded yet.')}</p></section>
+    ${(sub.submitted_at||sub.submitted_by||sub.version)?`<section class="card stack"><div class="ch"><h2>Submission record</h2></div>${sub.submitted_at?`<div class="row bt"><span>Submitted</span><b>${esc(fmtDate(sub.submitted_at))}</b></div>`:''}${sub.submitted_by?`<div class="row bt"><span>Submitted by</span><b>${esc(sub.submitted_by)}</b></div>`:''}${sub.version?`<div class="row bt"><span>Version</span><b>${esc(sub.version)}</b></div>`:''}</section>`:''}
     <section class="card stack"><div class="ch"><h2>Uploaded files</h2></div>
       ${(()=>{const members=S.students.filter(s=>s.teamId===tm.id).map(s=>s.id);const files=(S.uploads||[]).filter(u=>members.includes(u.uploaded_by));return files.length?files.map(u=>`<div class="row bt"><div><b>${esc(u.filename||'Untitled')}</b><div class="mut sm">${u.size_bytes?Math.round(u.size_bytes/1024)+' KB · ':''}Uploaded by ${esc(u.uploaded_by)}</div></div><a class="btn s g" href="${esc(u.url||('/api/v1/uploads/'+u.id))}" target="_blank" rel="noopener">Download</a></div>`).join(''):'<div class="empty sm">No uploaded files linked to this team yet.</div>';})()}
       <p class="mut sm">Files uploaded by a member of this team. See the Uploads page for the full list.</p>
@@ -284,7 +393,7 @@ export function renderNotifications(){
   <div class="grid2">
     <section class="card stack"><div class="ch"><h2>Notifications</h2><button class="btn s g" onclick="api('/notifications/read-all',{method:'POST'}).then(()=>{S.notifications.forEach(n=>n.unread=false);say('All marked read');render()}).catch(e=>say(e.message))">Mark all read</button></div>
       ${S.notifError?`<div class="card empty"><b class="err-text">Could not load notifications</b><p class="mut sm">Check your connection and try again.</p><button class="btn s" onclick="S.notifError=false;loadNotifications();render()">Retry</button></div>`:''}
-      ${S.notifications.map(n=>`<div class="act">${av('NT')}<div><b>${esc(n.text)}</b><span class="mut sm">${esc(n.time)} · ${n.unread?'Unread':'Read'}</span></div></div>`).join('')}
+      ${S.notifications.map(n=>`<div class="act">${av('NT')}<div><b>${esc(n.text)}</b><span class="mut sm">${esc(fmtDate(n.time))} · ${n.unread?'Unread':'Read'}</span></div></div>`).join('')}
     </section>
     <section class="card stack"><div class="ch"><h2>Settings</h2></div>
       <div class="row bt"><span>Upload limits</span><span class="tag">${esc(S.settings.allowedTypes)} · ${S.settings.maxUploadMb} MB</span></div>
@@ -311,16 +420,17 @@ export function renderMentorDashboard(){
   return hdr('Mentor<br>Dashboard',stat('users',teams.length,'Assigned teams')+stat('user',studs,'Students')+stat('bolt',overdue,'Overdue tasks','<span class="pill">Action</span>')+stat('inbox',q,'Ticket queue'),`<button class="btn" onclick="openMentorTaskModal()">${ic('plus')}Create task</button>`)+`
   <section class="card"><div class="ch"><h2>Assigned teams</h2></div>
     <div class="wrap"><table class="tt"><tr><th>Team</th><th>Problem</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>
-    ${teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Problem">${esc(myProblem(t)?myProblem(t).title:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};go('mentor_teams')">Open</button></td></tr>`).join('')}
+    ${teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Problem">${esc(myProblem(t)?myProblem(t).title:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}% <span class="mut sm">weighted</span></td><td data-label="Status">${stPill(t.status)} ${atRiskPill(t)}${atRiskReasonsHtml(t)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};go('mentor_teams')">Open</button></td></tr>`).join('')}
     </table></div>
   </section>`;
 }
 export function openMentorTaskModal(){
   const teams=mentorTeams(),studs=S.students.filter(s=>teams.some(t=>t.id===s.teamId));
-  modal('Create task (multiple assignees)','Assign work to one or more students.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=asg]:checked')].map(x=>x.value);api('/tasks',{method:'POST',body:JSON.stringify({teamId:this.tm.value,title:this.title.value,due:this.due.value,assignees:sel})}).then(tk=>{S.tasks.unshift(tk);closeAll();say('Task assigned to '+sel.length+' student(s)');render()}).catch(e=>say(e.message))">
+  modal('Create task (multiple assignees)','Assign work to one or more students.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=asg]:checked')].map(x=>x.value);api('/tasks',{method:'POST',body:JSON.stringify({teamId:this.tm.value,title:this.title.value,due:this.due.value,assignees:sel,milestoneId:this.ms.value||undefined})}).then(tk=>{S.tasks.unshift(tk);closeAll();say('Task assigned to '+sel.length+' student(s)');render()}).catch(e=>say(e.message))">
     <label class="lbl">Team<select name="tm" class="inp">${teams.map(t=>`<option value="${t.id}">${esc(t.id)} · ${esc(t.name)}</option>`).join('')}</select></label>
     <label class="lbl">Task title<input name="title" class="inp" required></label>
     <label class="lbl">Due date<input name="due" type="date" class="inp" value="2026-12-12"></label>
+    <label class="lbl">Milestone (optional)<select name="ms" class="inp"><option value="">— No milestone —</option>${S.milestones.map(m=>`<option value="${m.id}">${esc(m.name)} · ${m.weight}%</option>`).join('')}</select></label>
     <div><span class="lbl">Assignees</span><div class="grid2 mt-6">${studs.map(s=>`<label class="row sm"><input type="checkbox" name="asg" value="${s.id}"> ${esc(s.name)} (${esc(s.teamId)})</label>`).join('')}</div></div>
     <div class="fa"><button class="btn" type="submit">Create task</button></div>
   </form>`);
@@ -336,21 +446,24 @@ export function renderMentorTeams(){
     const tm=S.teams.find(t=>t.id===S.subView.id)||teams[0],tab=S.subView.tab||'members';
     if(!tm) return `<div class="stack"><button class="btn s g self-start" onclick="S.subView=null;render()">← All assigned teams</button><section class="card empty"><b>No team assigned yet</b><p class="mut sm">No teams are assigned to you.</p></section></div>`;
     const members=S.students.filter(s=>s.teamId===tm.id),tks=S.tasks.filter(t=>t.teamId===tm.id),tcks=S.tickets.filter(t=>t.teamId===tm.id);
-    const tabs=['members','brief','tasks','progress','tickets','repository'];
+    const tabs=['members','brief','tasks','progress','milestones','tickets','repository'];
     return `<div class="stack"><button class="btn s g self-start" onclick="S.subView=null;render()">← All assigned teams</button>
     <section class="card stack">
-      <div class="ch"><h2>${esc(tm.id)} · ${esc(tm.name)}</h2>${stPill(tm.status)}</div>
+      <div class="ch"><h2>${esc(tm.id)} · ${esc(tm.name)}</h2>${stPill(tm.status)} ${atRiskPill(tm)}</div>
+      <div class="mut sm">${tm.progress}% complete — weighted by approved milestones.</div>
+      ${atRiskReasonsHtml(tm)}
       <div class="seg w">${tabs.map(x=>`<button class="${tab===x?'on':''}" onclick="S.subView.tab='${x}';render()">${x[0].toUpperCase()+x.slice(1)}</button>`).join('')}</div>
       ${tab==='members'?members.map(m=>`<div class="row bt row-sep"><div><b>${esc(m.name)}</b> <span class="mut sm">${esc(m.id)}</span></div><div class="row"><span class="tag">${esc(m.roleInTeam)}</span><button class="btn s g" onclick="S.subView={type:'student',id:'${m.id}'};render()">Student detail</button></div></div>`).join(''):''}
       ${tab==='brief'?`<div><b>${esc(myProblem(tm).title)}</b><p class="mt-6">${esc(myProblem(tm).problem)}</p><p class="mut sm mt-6">${esc(myProblem(tm).solution)}</p></div>`:''}
-      ${tab==='tasks'?`<div class="row bt"><b>Tasks</b><button class="btn s" onclick="openMentorTaskModal()">${ic('plus')}Add</button></div>`+tks.map(t=>`<div class="row bt row-sep"><div><b>${esc(t.title)}</b><div class="mut sm">Due ${esc(t.due)} · ${t.progress}%</div></div>${stPill(t.status)}</div>`).join(''):''}
+      ${tab==='tasks'?`<div class="row bt"><b>Tasks</b><button class="btn s" onclick="openMentorTaskModal()">${ic('plus')}Add</button></div>`+tks.map(t=>`<div class="row bt row-sep"><div><b>${esc(t.title)}</b><div class="mut sm">Due ${esc(t.due)} · ${t.progress}%${milestoneNameFor(t)?` · ${esc(milestoneNameFor(t))}`:''}</div></div>${stPill(t.status)}</div>`).join(''):''}
       ${tab==='progress'?tks.map(t=>`<div class="row bt row-sep"><div><b>${esc(t.title)} (${t.progress}%)</b><div>${stPill(t.status)}</div></div><div class="row"><button class="btn s" onclick="api('/tasks/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'approve'})}).then(u=>{Object.assign(S.tasks.find(i=>i.id==='${t.id}'),u);say('Approved');render()}).catch(e=>say(e.message))">Approve</button><button class="btn s g" onclick="api('/tasks/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'request_changes'})}).then(u=>{Object.assign(S.tasks.find(i=>i.id==='${t.id}'),u);say('Requested changes');render()}).catch(e=>say(e.message))">Request changes</button><button class="btn s d" onclick="api('/tasks/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'reject'})}).then(u=>{Object.assign(S.tasks.find(i=>i.id==='${t.id}'),u);say('Rejected');render()}).catch(e=>say(e.message))">Reject</button></div></div>`).join(''):''}
+      ${tab==='milestones'?`<div class="stack"><div class="row bt"><b>Milestone reviews</b><span class="mut sm">${tm.progress}% — weighted by approved milestones</span></div>${milestoneReviewBlock(tm,'mt')}</div>`:''}
       ${tab==='tickets'?tcks.map(t=>`<div class="row bt row-sep"><div><b>${esc(t.title)}</b><div class="mut sm">${esc(t.id)}</div></div>${stPill(t.status)}</div>`).join(''):''}
-      ${tab==='repository'?`<div>GitHub: <a href="${esc(tm.github)}" target="_blank">${esc(tm.github)}</a></div><div>Submission: ${stPill(tm.submission.status)}</div>`:''}
+      ${tab==='repository'?`<div>${tm.github?`GitHub: <a href="${esc(tm.github)}" target="_blank">${esc(tm.github)}</a>`:'No repository link recorded yet.'}</div><div>Submission: ${stPill(tm.submission.status)}</div>`:''}
     </section></div>`;
   }
   return hdr('My<br>Teams',stat('users',teams.length,'Assigned teams'))+
-  `<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>${teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Dept">${esc(t.dept)}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};render()">Open</button></td></tr>`).join('')}</table></section>`;
+  `<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>${teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Dept">${esc(t.dept)}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)} ${atRiskPill(t)}${atRiskReasonsHtml(t)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};render()">Open</button></td></tr>`).join('')}</table></section>`;
 }
 export function openTicketCommentModal(tid){
   modal('Comment on '+tid,'',`<form class="stack" onsubmit="event.preventDefault();api('/tickets/${esc(tid)}/comments',{method:'POST',body:JSON.stringify({text:this.c.value})}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${esc(tid)}'),u);closeAll();say('Comment posted');render()}).catch(e=>say(e.message))"><textarea name="c" class="inp" required placeholder="Write a comment for the team..."></textarea><div class="fa"><button class="btn" type="submit">Post</button></div></form>`);
@@ -361,7 +474,7 @@ export function renderMentorTickets(){
 }
 export function renderMentorSubmissions(){
   const teams=mentorTeams();
-  return hdr('Submission<br>Reviews',stat('up',teams.length,'Teams'))+`<div class="grid2">${teams.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.name)}</b>${stPill(t.submission.status)}</div><div class="mut sm">${esc(t.submission.githubUrl||'No repository URL')}</div><div class="row"><button class="btn s" onclick="api('/submissions/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'accept'})}).then(u=>{S.teams.find(x=>x.id==='${t.id}').submission=u;say('Accepted');render()}).catch(e=>say(e.message))">Accept</button><button class="btn s g" onclick="api('/submissions/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'changes_requested'})}).then(u=>{S.teams.find(x=>x.id==='${t.id}').submission=u;say('Requested changes');render()}).catch(e=>say(e.message))">Request changes</button><button class="btn s d" onclick="api('/submissions/${t.id}/review',{method:'POST',body:JSON.stringify({decision:'reject'})}).then(u=>{S.teams.find(x=>x.id==='${t.id}').submission=u;say('Rejected');render()}).catch(e=>say(e.message))">Reject</button></div></article>`).join('')}</div>`;
+  return hdr('Submission<br>Reviews',stat('up',teams.length,'Teams'))+`<div class="grid2">${teams.map(submissionReviewCard).join('')}</div>`;
 }
 
 /* ==================== ADMIN (SECTIONS 5 & 6) ==================== */
@@ -379,6 +492,7 @@ export function renderAdminOverview(){
   const submitted=S.teams.filter(x=>x.submission&&['Submitted','Accepted'].includes(x.submission.status)).length;
   const subRate=S.teams.length?Math.round(submitted/S.teams.length*100):0;
   const dist=S.milestones.map(m=>{const n=S.teams.filter(x=>x.milestone===m.name).length;return {name:m.name,weight:m.weight,n,pct:S.teams.length?Math.round(n/S.teams.length*100):0};});
+  const atRiskTeams=S.teams.filter(isAtRisk);
   return hdr('Portal<br>Overview',stat('users',Number(ov.total_students).toLocaleString(),'Total students')+stat('folder',ov.total_teams,'Teams of 4')+stat('bolt',ov.open_tickets,'Open tickets','<span class="pill">'+ov.escalated_tickets+' escalated</span>')+stat('trophy',subRate+'%','Submission rate'),`<button class="btn" onclick="exportCsv('teams')">${ic('dl')}Export CSV</button>`)+`
   <div class="g-ov">
     <section class="card stack"><div class="ch"><h2>Teams by milestone</h2><span class="mut sm">${ov.at_risk_teams} at risk · ${ov.overdue_tasks} overdue tasks</span></div>
@@ -388,7 +502,10 @@ export function renderAdminOverview(){
     <section class="card stack"><div class="ch"><h2>Departments</h2></div>
       ${S.departments.map(d=>`<div class="lb"><span>•</span>${av(d.id,d.name)}<div><div class="row2"><span>${esc(d.name)}</span><span>${d.teams} teams</span></div><span class="mut sm">Head: ${esc(d.head)}</span></div></div>`).join('')}
     </section>
-  </div>${renderDemoPurgeCard()}`;
+  </div>
+  <section class="card stack"><div class="ch"><h2>At-risk teams</h2><span class="pill">${atRiskTeams.length}</span></div>
+    ${atRiskTeams.map(t=>`<div class="row bt row-sep"><div><b>${esc(t.id)} · ${esc(t.name)}</b>${atRiskReasonsHtml(t)||`<div class="mut sm">${esc(t.milestone)} · ${t.progress}%</div>`}</div>${stPill('At risk')}</div>`).join('')||'<div class="empty sm">No teams flagged at risk.</div>'}
+  </section>${renderDemoPurgeCard()}`;
 }
 /* One-click clean-up of the demo seed rows left in the production
    database (POST /api/v1/admin/purge-demo-data, admin-only). The card is
@@ -437,8 +554,79 @@ export function renderAdminStudents(){
   const yrLabel=S.adminStudentYear==='All'?'All years':'Year '+S.adminStudentYear;
   if(S.adminStudents===null) loadAdminStudents();
   return hdr('Student<br>Directory',stat('users',S.adminStudentsTotal,'Students'),`<button class="btn g" onclick="openImportModal()">${ic('up')}Import CSV</button><button class="btn g" onclick="exportCsv('students')">${ic('dl')}Export</button><button class="btn" onclick="openAddStudentModal()">${ic('plus')}Add student</button>`)+
-  `<div class="tb"><label class="srch">${ic('search')}<input id="adm-search" type="search" placeholder="Search name or ID…" value="${esc(S.search)}" oninput="onAdminStudentSearch(this.value)"></label>${dd('Dept',S.adminStudentDept,depts,'setAdmDept')}${dd('Year',yrLabel,years,'setAdmYear')}</div>`+
+  `<div class="tb"><label class="srch">${ic('search')}<input id="adm-search" type="search" placeholder="Search name or ID…" value="${esc(S.search)}" oninput="onAdminStudentSearch(this.value)"></label>${dd('Dept',S.adminStudentDept,depts,'setAdmDept')}${dd('Year',yrLabel,years,'setAdmYear')}${phoneExportOpt()}</div>`+
   `<div id="adm-student-list">${renderAdminStudentList()}</div>`;
+}
+/* ==================== ADMIN USERS (FR-AUTH-05, FR-MEN-01, FR-DEP-01) ==================== */
+export function onAdminUserSearch(v){
+  clearTimeout(S._usrSearchT);
+  S._usrSearchT=setTimeout(()=>{S.adminUsersSearch=v;S.adminUsersPage=1;loadAdminUsers();},300);
+}
+export function loadAdminUsers(){
+  const q=(S.adminUsersSearch||'').trim(),page=S.adminUsersPage,page_size=10;
+  const paint=()=>{const el=$('#adm-user-list');if(el)el.innerHTML=renderAdminUserList();};
+  api('/admin/users?'+new URLSearchParams({q,page:String(page),page_size:String(page_size)}).toString()).then(d=>{S.adminUsers=d.items||[];S.adminUsersTotal=d.total||0;S.adminUsersPage=d.page||page;paint();}).catch(e=>say(e.message||'Could not load users'));
+}
+export function renderAdminUserList(){
+  const per=10,total=S.adminUsersTotal||0,pages=Math.max(1,Math.ceil(total/per)),pg=Math.min(S.adminUsersPage,pages),sl=S.adminUsers||[];
+  return `<section class="card wrap"><table class="tt"><tr><th>ID</th><th>User</th><th>Role</th><th>Dept</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>${sl.map(u=>`<tr class="h"><td data-label="ID">${esc(u.id)}</td><td data-label="User"><b>${esc(u.name)}</b><div class="mut sm">${esc(u.email)}</div></td><td data-label="Role">${dd('',u.role,['student','mentor','department_head','admin'],`((v)=>changeUserRole('${u.id}',v))`)}</td><td data-label="Dept">${esc(u.dept||'—')}</td><td data-label="Status">${u.is_active?stPill('Active'):'<span class="st"><i style="background:#F47F5E"></i>Inactive</span>'}${u.must_change_password?' <span class="tag">Must change password</span>':''}</td><td data-label="Actions" class="r"><div class="row"><button class="btn s g" onclick="openEditUserModal('${u.id}')">Edit</button>${u.is_active?`<button class="btn s g" onclick="setUserActive('${u.id}',false)">Deactivate</button>`:`<button class="btn s" onclick="setUserActive('${u.id}',true)">Activate</button>`}<button class="btn s g" onclick="resetUserPassword('${u.id}','${esc(u.name)}')">Reset password</button><button class="btn s d" onclick="confirmDeleteUser('${u.id}','${esc(u.name)}')">Delete</button></div></td></tr>`).join('')||'<tr><td data-label="Result" colspan="6"><div class="empty sm">No users match.</div></td></tr>'}</table><div class="row bt mt-12"><span class="mut sm">Page ${pg} of ${pages} · ${total} users</span><div class="row"><button class="btn s g" ${pg<=1?'disabled':''} onclick="S.adminUsersPage--;loadAdminUsers()">Prev</button><button class="btn s g" ${pg>=pages?'disabled':''} onclick="S.adminUsersPage++;loadAdminUsers()">Next</button></div></div></section>`;
+}
+export function renderAdminUsers(){
+  if(S.adminUsers===null) loadAdminUsers();
+  return hdr('User<br>Accounts',stat('users',S.adminUsersTotal,'Users'),`<button class="btn" onclick="openCreateUserModal()">${ic('plus')}Create user</button>`)+
+  `<div class="tb"><label class="srch">${ic('search')}<input type="search" placeholder="Search name, email, ID or role…" value="${esc(S.adminUsersSearch)}" oninput="onAdminUserSearch(this.value)"></label></div>`+
+  `<div id="adm-user-list">${renderAdminUserList()}</div>`;
+}
+export function openCreateUserModal(){
+  modal('Create user','New login account. A temporary password is shown once — share it securely.',`<form class="stack" onsubmit="event.preventDefault();const err=$('#cu-err');const role=this.role.value;if(role==='student'&&!this.uid.value.trim()){err.textContent='Student accounts require an ID (registration number).';err.style.display='inline-block';return;}api('/admin/users',{method:'POST',body:JSON.stringify({name:this.name.value,email:this.email.value,role,dept:this.dept.value,id:this.uid.value.trim()||undefined})}).then(u=>{closeAll();loadAdminUsers();showTempPassword('Account created for '+u.name,u.temporary_password||u.temporaryPassword,'User ID: '+u.id);}).catch(e=>{err.textContent=e.message;err.style.display='inline-block'})">
+    <span id="cu-err" class="pill" style="display:none"></span>
+    <label class="lbl">Full name<input name="name" class="inp" required></label>
+    <label class="lbl">Email<input name="email" type="email" class="inp" required></label>
+    <div class="fl"><label class="lbl">Role<select name="role" class="inp"><option value="student">Student</option><option value="mentor">Mentor</option><option value="department_head">Department head</option><option value="admin">Admin</option></select></label>
+    <label class="lbl">Department<select name="dept" class="inp">${S.departments.map(d=>`<option>${esc(d.id)}</option>`).join('')}</select></label></div>
+    <label class="lbl">User ID <span class="mut sm">(required for students — registration number; auto-generated otherwise)</span><input name="uid" class="inp" placeholder="e.g. 1RV23CS014"></label>
+    <div class="fa"><button class="btn" type="submit">Create user</button></div>
+  </form>`);
+}
+export function openEditUserModal(id){
+  const u=(S.adminUsers||[]).find(x=>x.id===id)||S.mentors.find(m=>m.id===id);
+  if(!u){say('User not found');return;}
+  modal('Edit user','Update name, email and department.',`<form class="stack" onsubmit="event.preventDefault();const p={name:this.name.value,email:this.email.value,dept:this.dept.value};api('/admin/users/${id}',{method:'PATCH',body:JSON.stringify(p)}).then(async()=>{await hydrateWorkspace();closeAll();loadAdminUsers();say('User updated');render()}).catch(e=>say(e.message))">
+    <label class="lbl">Full name<input name="name" class="inp" value="${esc(u.name)}" required></label>
+    <label class="lbl">Email<input name="email" type="email" class="inp" value="${esc(u.email||'')}" required></label>
+    <label class="lbl">Department<select name="dept" class="inp">${S.departments.map(d=>`<option ${u.dept===d.id?'selected':''}>${esc(d.id)}</option>`).join('')}</select></label>
+    <div class="fa"><button class="btn" type="submit">Save</button></div>
+  </form>`);
+}
+export function setUserActive(id,active){
+  api(`/admin/users/${id}/${active?'activate':'deactivate'}`,{method:'PATCH'}).then(()=>{const u=(S.adminUsers||[]).find(x=>x.id===id);if(u)u.is_active=active;say(active?'Account activated':'Account deactivated');render();}).catch(e=>say(e.message));
+}
+export function resetUserPassword(id,name){
+  api(`/admin/users/${id}/reset-password`,{method:'POST'}).then(d=>{loadAdminUsers();showTempPassword('Password reset for '+name,d.temporaryPassword||d.temporary_password,'User ID: '+id);}).catch(e=>say(e.message));
+}
+export function changeUserRole(id,role){
+  api(`/admin/users/${id}/role`,{method:'PATCH',body:JSON.stringify({role})}).then(()=>{const u=(S.adminUsers||[]).find(x=>x.id===id);if(u)u.role=role;say('Role updated to '+role);render();}).catch(e=>say(e.message));
+}
+export function confirmDeleteUser(id,name){
+  modal('Delete user '+name,'This permanently deletes the account. This cannot be undone.',`<div class="stack"><span id="del-user-err" class="pill" style="display:none"></span><div class="fa"><button class="btn g" onclick="closeAll()">Cancel</button><button class="btn d" onclick="deleteUser('${id}')">Delete user</button></div></div>`);
+}
+export function deleteUser(id){
+  api(`/admin/users/${id}`,{method:'DELETE'}).then(()=>{closeAll();S.adminUsers=(S.adminUsers||[]).filter(u=>u.id!==id);say('User deleted');render();}).catch(e=>{const el=$('#del-user-err');if(el){el.textContent=e.message;el.style.display='inline-block';}else say(e.message);});
+}
+export function openCreateDeptModal(){
+  const open=()=>{
+    const heads=(S.adminUsers||[]).filter(u=>u.role==='department_head');
+    S._deptHeads=heads;
+    modal('New department','Create a department and assign its head.',`<form class="stack" onsubmit="event.preventDefault();const err=$('#cd-err');const headName=this.head.value;if(headName&&!(S._deptHeads||[]).some(h=>h.name===headName)){err.textContent='Head must be a department_head user.';err.style.display='inline-block';return;}api('/departments',{method:'POST',body:JSON.stringify({id:this.did.value.trim(),name:this.name.value.trim(),head:headName||undefined})}).then(async()=>{await hydrateWorkspace();closeAll();say('Department created');render()}).catch(e=>{err.textContent=e.message;err.style.display='inline-block'})">
+      <span id="cd-err" class="pill" style="display:none"></span>
+      <label class="lbl">Department ID<input name="did" class="inp" required placeholder="e.g. CSE"></label>
+      <label class="lbl">Department name<input name="name" class="inp" required placeholder="e.g. Computer Science & Engineering"></label>
+      <label class="lbl">Head <span class="mut sm">(department_head users only)</span><select name="head" class="inp"><option value="">— No head yet —</option>${heads.map(h=>`<option value="${esc(h.name)}">${esc(h.name)} (${esc(h.id)})</option>`).join('')}</select></label>
+      <div class="fa"><button class="btn" type="submit">Create department</button></div>
+    </form>`);
+  };
+  if(!S.adminUsers) api('/admin/users?page=1&page_size=100').then(d=>{S.adminUsers=d.items||[];open();}).catch(e=>say(e.message));
+  else open();
 }
 export function openAddStudentModal(editId){
   const s=editId?S.students.find(x=>x.id===editId):{id:'',name:'',email:'',phone:'',dept:(S.departments[0]?.id||'IT'),year:1,section:'A'};
@@ -464,15 +652,55 @@ export function openImportStep2(preview){
 export function setDeptHead(did,name){api(`/departments/${did}/head`,{method:'PATCH',body:JSON.stringify({head:name})}).then(()=>{S.departments.find(x=>x.id===did).head=name;say('Head updated');render()}).catch(e=>say(e.message));}
 export function renderAdminMentorsDepts(){
   const heads=[...new Set(S.departments.map(d=>d.head).filter(Boolean))];
-  return hdr('Mentors &<br>Departments',stat('shield',S.mentors.length,'Mentors')+stat('folder',S.departments.length,'Departments'))+`
+  return hdr('Mentors &<br>Departments',stat('shield',S.mentors.length,'Mentors')+stat('folder',S.departments.length,'Departments'),`<button class="btn g" onclick="exportCsv('mentors')">${ic('dl')}Export mentors</button><button class="btn" onclick="openCreateDeptModal()">${ic('plus')}New department</button>`)+`
   <div class="grid2">
-    <section class="card stack"><div class="ch"><h2>Mentors & workload</h2></div><div class="wrap"><table class="tt"><tr><th>Mentor</th><th>Dept</th><th>Workload</th><th>Tickets</th></tr>${S.mentors.map(m=>`<tr><td data-label="Mentor"><b>${esc(m.name)}</b></td><td data-label="Dept">${esc(m.dept)}</td><td data-label="Workload">${m.assignedTeams}/${m.maxTeams}</td><td data-label="Tickets">${m.openTickets}</td></tr>`).join('')}</table></div></section>
+    <section class="card stack"><div class="ch"><h2>Mentors & workload</h2></div><div class="wrap"><table class="tt"><tr><th>Mentor</th><th>Dept</th><th>Workload</th><th>Tickets</th><th><span class="sr-only">Actions</span></th></tr>${S.mentors.map(m=>`<tr><td data-label="Mentor"><b>${esc(m.name)}</b></td><td data-label="Dept">${esc(m.dept)}</td><td data-label="Workload">${m.assignedTeams}/${m.maxTeams}</td><td data-label="Tickets">${m.openTickets}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="openEditUserModal('${m.id}')">Edit</button></td></tr>`).join('')}</table></div></section>
     <section class="card stack"><div class="ch"><h2>Departments & head assignment</h2></div>${S.departments.map(d=>`<div class="row bt row-sep"><div><b>${esc(d.id)} · ${esc(d.name)}</b><div class="mut sm">${d.teams} teams</div></div>${dd('Head',d.head,heads,`((v)=>setDeptHead('${d.id}',v))`)}</div>`).join('')}</section>
   </div>`;
 }
 export function renderAdminTeams(){
   return hdr('Teams<br>Management',stat('folder',S.teams.length,'Teams'),`<button class="btn" onclick="openCreateTeamModal()">${ic('plus')}Create team</button>`)+
-  `<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th></tr>${S.teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Dept">${esc(t.dept)}</td><td data-label="Mentor">${esc(myMentor(t)?myMentor(t).name:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)}</td></tr>`).join('')}</table></section>`;
+  `<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>${S.teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Dept">${esc(t.dept)}</td><td data-label="Mentor">${esc(myMentor(t)?myMentor(t).name:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)} ${atRiskPill(t)}${atRiskReasonsHtml(t)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="openEditTeamModal('${t.id}')">Edit</button></td></tr>`).join('')}</table></section>`;
+}
+export function openEditTeamModal(tid){
+  const t=S.teams.find(x=>x.id===tid);
+  if(!t){say('Team not found');return;}
+  const members=S.students.filter(s=>s.teamId===tid);
+  const free=S.students.filter(s=>!s.teamId);
+  modal('Edit team '+tid,'Change members, leader, mentor, problem statement and approved links.',`<form class="stack" onsubmit="event.preventDefault();saveTeamEdit('${tid}',this)">
+    <span id="tm-edit-err" class="pill" style="display:none"></span>
+    <div><span class="lbl">Members — uncheck to remove</span><div class="grid2 mt-6">${members.map(m=>`<label class="row sm"><input type="checkbox" name="keep" value="${m.id}" checked> ${esc(m.name)} (${esc(m.id)})${m.roleInTeam==='Leader'?' ★ Leader':''}</label>`).join('')||'<div class="mut sm">No members yet.</div>'}</div></div>
+    <div><span class="lbl">Add members (unassigned students)</span><div class="grid2 mt-6">${free.map(s=>`<label class="row sm"><input type="checkbox" name="add" value="${s.id}"> ${esc(s.name)} (${esc(s.id)})</label>`).join('')||'<div class="mut sm">No unassigned students.</div>'}</div></div>
+    <div class="fl"><label class="lbl">Leader<select name="leader" class="inp">${members.map(m=>`<option value="${m.id}" ${m.roleInTeam==='Leader'?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <label class="lbl">Mentor<select name="mentor" class="inp">${S.mentors.map(m=>`<option value="${m.id}" ${t.mentorId===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <label class="lbl">Problem statement<select name="ps" class="inp">${S.problems.map(p=>`<option value="${p.id}" ${t.problemId===p.id?'selected':''}>${esc(p.title)}</option>`).join('')}</select></label></div>
+    <label class="lbl">Approved WhatsApp group link<input name="whatsapp" class="inp" value="${esc(t.whatsapp||'')}" placeholder="https://chat.whatsapp.com/…"></label>
+    <p class="mut sm">Only a link approved by the mentor or an admin. Never paste a generated or guessed link.</p>
+    <label class="lbl">GitHub repository URL<input name="github" class="inp" value="${esc(t.github||'')}" placeholder="https://github.com/…"></label>
+    <label class="row"><input type="checkbox" name="oversize"> Allow over-size team (authorized exception — recorded in the audit log)</label>
+    <div class="fa"><button class="btn" type="submit">Save changes</button></div>
+  </form>`);
+}
+export function saveTeamEdit(tid,form){
+  const err=$('#tm-edit-err');
+  const fail=m=>{err.textContent=m;err.style.display='inline-block';};
+  const kept=[...form.querySelectorAll('input[name=keep]:checked')].map(x=>x.value);
+  const members=S.students.filter(s=>s.teamId===tid);
+  const removed=members.filter(m=>!kept.includes(m.id)).map(m=>m.id);
+  const added=[...form.querySelectorAll('input[name=add]:checked')].map(x=>x.value);
+  const leader=form.leader.value;
+  if(kept.length+added.length===0){fail('A team needs at least one student.');return;}
+  if(leader&&!kept.includes(leader)){fail('The leader must be a member of the team.');return;}
+  const over=form.oversize.checked;
+  if(!over&&kept.length+added.length>4){fail('A team can have at most 4 students. Tick “Allow over-size team” only for an authorized exception.');return;}
+  const wa=form.whatsapp.value.trim(),gh=form.github.value.trim();
+  const isHttpsUrl=v=>{if(!v)return true;try{return new URL(v).protocol==='https:';}catch(_){return false;}};
+  if(!isHttpsUrl(wa)){fail('WhatsApp link must be a valid https:// URL.');return;}
+  if(!isHttpsUrl(gh)){fail('GitHub URL must be a valid https:// URL.');return;}
+  if(wa&&!/chat\.whatsapp\.com\//.test(wa)){fail('WhatsApp link must be a chat.whatsapp.com group link.');return;}
+  if(gh&&!/github\.com\//.test(gh)){fail('GitHub URL must be a github.com repository link.');return;}
+  const p={addStudentIds:added,removeStudentIds:removed,leaderId:leader||undefined,mentorId:form.mentor.value,problemId:form.ps.value,whatsapp:wa,github:gh,allowOverSize:over};
+  api(`/teams/${tid}`,{method:'PATCH',body:JSON.stringify(p)}).then(async()=>{await hydrateWorkspace();closeAll();say('Team '+tid+' updated');render();}).catch(e=>fail(e.message));
 }
 export function openCreateTeamModal(){
   modal('Create team','Up to 4 students; duplicate team membership is blocked.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=st]:checked')].map(x=>x.value);const err=$('#tm-err');if(!sel.length||sel.length>4){err.textContent='Select 1 to 4 students.';err.style.display='inline-block';return;}api('/teams',{method:'POST',body:JSON.stringify({name:this.name.value,dept:this.dept.value,mentorId:this.mnt.value,problemId:this.ps.value,student_ids:sel})}).then(async tm=>{await hydrateWorkspace();closeAll();say('Team '+tm.id+' created');render()}).catch(e=>{err.textContent=e.message;err.style.display='inline-block'})">
@@ -501,14 +729,19 @@ export function openProblemModal(pid){
 }
 export function renderAdminMonitoring(){
   const w=S.milestones.reduce((a,b)=>a+b.weight,0);
-  return hdr('Progress<br>Monitoring',stat('bolt',S.teams.filter(t=>t.status==='At risk').length,'At-risk teams','<span class="pill">Flagged</span>')+stat('pie',w+'%','Milestone weight sum'))+`
+  const selTeam=S.teams.find(t=>t.id===S.monitorTeamId)||S.teams.find(isAtRisk)||S.teams[0];
+  return hdr('Progress<br>Monitoring',stat('bolt',S.teams.filter(isAtRisk).length,'At-risk teams','<span class="pill">Flagged</span>')+stat('pie',w+'%','Milestone weight sum'))+`
   <div class="stack">
     <section class="card stack"><div class="ch"><h2>Milestone weight settings</h2><span class="pill ${w===100?'g':''}">Total: ${w}%</span></div>
       <div class="grid2">${S.milestones.map((m,i)=>`<label class="lbl">${esc(m.name)}<input type="number" class="inp" value="${m.weight}" onchange="S.milestones[${i}].weight=+this.value;render()"></label>`).join('')}</div>
       <div><button class="btn s" onclick="api('/milestones',{method:'PUT',body:JSON.stringify({milestones:S.milestones})}).then(()=>say('Weights saved')).catch(e=>say(e.message))">Save weights</button></div>
     </section>
+    <section class="card stack"><div class="ch"><h2>Milestone reviews</h2><span class="mut sm">Team progress is weighted by approved milestones</span></div>
+      <label class="lbl">Team<select class="inp" onchange="S.monitorTeamId=this.value;render()">${S.teams.map(t=>`<option value="${t.id}" ${selTeam&&t.id===selTeam.id?'selected':''}>${esc(t.id)} · ${esc(t.name)}</option>`).join('')}</select></label>
+      ${selTeam?`<div class="row bt"><b>${esc(selTeam.id)} · ${esc(selTeam.name)}</b><span class="mut sm">${selTeam.progress}% complete — weighted by approved milestones</span></div>${milestoneReviewBlock(selTeam,'adm')}`:'<div class="empty sm">No teams yet.</div>'}
+    </section>
     <section class="card stack"><div class="ch"><h2>Overdue & At-Risk Flags</h2></div>
-      ${S.teams.filter(t=>t.status==='At risk').map(t=>`<div class="row bt row-sep"><div><b>${esc(t.id)} · ${esc(t.name)}</b><div class="mut sm">${esc(t.milestone)} · ${t.progress}%</div></div>${stPill('At risk')}</div>`).join('')}
+      ${S.teams.filter(isAtRisk).map(t=>`<div class="row bt row-sep"><div><b>${esc(t.id)} · ${esc(t.name)}</b>${atRiskReasonsHtml(t)||`<div class="mut sm">${esc(t.milestone)} · ${t.progress}%</div>`}</div>${stPill('At risk')}</div>`).join('')}
       ${S.tasks.filter(t=>t.status==='Overdue').map(t=>`<div class="row bt row-sep"><div><b>${esc(t.id)} · ${esc(t.title)}</b><div class="mut sm">Team ${esc(t.teamId)} · Due ${esc(t.due)}</div></div>${stPill('Overdue')}</div>`).join('')}
     </section>
   </div>`;
@@ -516,7 +749,7 @@ export function renderAdminMonitoring(){
 export function setTckAssignee(tid,name){api(`/tickets/${tid}/reassign`,{method:'POST',body:JSON.stringify({assignedTo:name})}).then(u=>{Object.assign(S.tickets.find(x=>x.id===tid),u);say('Reassigned');render()}).catch(e=>say(e.message));}
 export function renderAdminTickets(){
   const assignees=[...new Set([...S.mentors.map(m=>m.name),...S.departments.map(d=>d.head).filter(Boolean)])];
-  return hdr('Ticket<br>Administration',stat('inbox',S.tickets.length,'All tickets'))+`
+  return hdr('Ticket<br>Administration',stat('inbox',S.tickets.length,'All tickets'),`<button class="btn" onclick="exportCsv('tickets')">${ic('dl')}Export tickets</button>`)+`
   <div class="grid2">${S.tickets.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.title)}</b>${stPill(t.status)}</div><div class="mut sm">Team ${esc(t.teamId)} · Assigned: ${esc(t.assignedTo)}</div><div class="row">${dd('Assignee',t.assignedTo,assignees,`((v)=>setTckAssignee('${t.id}',v))`)}<button class="btn s d" onclick="api('/tickets/${t.id}/escalate',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Escalated');render()}).catch(e=>say(e.message))">Escalate</button></div></article>`).join('')}</div>`;
 }
 export function openNewAnnouncementModal(){
@@ -548,11 +781,12 @@ export function renderAdminContent(){
   `<div class="stack"><section class="card stack">${S.announcements.map(a=>`<div class="act">${av('AN')}<div><b>${esc(a.title)}</b> <span class="tag">${esc(a.audience)}</span><span class="mut sm">${esc(a.body)}</span></div></div>`).join('')}</section><section class="card stack"><div class="ch"><h2>Uploads</h2><button class="btn s g" onclick="go('uploads')">Open uploads</button></div><p class="mut sm">File uploads with download links. Open the Uploads page to list, download, and delete files.</p></section>${renderResources(true)}</div>`;
 }
 export function renderAdminSubmissions(){
-  return hdr('Submission<br>Tracking',stat('up',S.teams.length,'Teams'))+`<section class="card wrap"><table class="tt"><tr><th>Team</th><th>GitHub</th><th>APK</th><th>AAB</th><th>Docs</th><th>Status</th></tr>${S.teams.map(t=>`<tr><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="GitHub">${t.submission.source?'Yes':'No'}</td><td data-label="APK">${t.submission.apk?'Yes':'No'}</td><td data-label="AAB">${t.submission.aab?'Yes':'No'}</td><td data-label="Docs">${t.submission.docs?'Yes':'No'}</td><td data-label="Status">${stPill(t.submission.status)}</td></tr>`).join('')}</table></section>`;
+  return hdr('Submission<br>Tracking',stat('up',S.teams.length,'Teams'),`<button class="btn" onclick="exportCsv('submissions')">${ic('dl')}Export submissions</button>`)+`<section class="card wrap"><table class="tt"><tr><th>Team</th><th>GitHub</th><th>APK</th><th>AAB</th><th>Docs</th><th>Status</th></tr>${S.teams.map(t=>`<tr><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="GitHub">${t.submission.source?'Yes':'No'}</td><td data-label="APK">${t.submission.apk?'Yes':'No'}</td><td data-label="AAB">${t.submission.aab?'Yes':'No'}</td><td data-label="Docs">${t.submission.docs?'Yes':'No'}</td><td data-label="Status">${stPill(t.submission.status)}</td></tr>`).join('')}</table></section>`;
 }
 export function renderReportsAndAudit(dept=null){
   return hdr(`${dept?dept+' ':''}Reports<br>& Audit Log`,stat('bars',S.auditLogs.length,'Audit entries'),`<button class="btn g" onclick="exportCsv('teams')">${ic('dl')}Teams CSV</button><button class="btn" onclick="exportCsv('students')">${ic('dl')}Students CSV</button>`)+
-  `<section class="card wrap"><table class="tt"><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Entity</th><th>Summary</th></tr>${S.auditLogs.map(l=>`<tr><td data-label="Timestamp">${esc(l.at)}</td><td data-label="Actor"><b>${esc(l.actor)}</b></td><td data-label="Action"><span class="tag">${esc(l.action)}</span></td><td data-label="Entity">${esc(l.entity)}</td><td data-label="Summary" class="mut sm">${esc(l.summary)}</td></tr>`).join('')}</table></section>`;
+  `<div class="tb">${phoneExportOpt()}<button class="btn s g" onclick="exportCsv('mentors')">${ic('dl')}Mentors CSV</button><button class="btn s g" onclick="exportCsv('tickets')">${ic('dl')}Tickets CSV</button><button class="btn s g" onclick="exportCsv('submissions')">${ic('dl')}Submissions CSV</button></div>`+
+  `<section class="card wrap"><table class="tt"><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Entity</th><th>Summary</th></tr>${S.auditLogs.map(l=>`<tr><td data-label="Timestamp">${esc(fmtDate(l.at))}</td><td data-label="Actor"><b>${esc(l.actor)}</b></td><td data-label="Action"><span class="tag">${esc(l.action)}</span></td><td data-label="Entity">${esc(l.entity)}</td><td data-label="Summary" class="mut sm">${esc(l.summary)}</td></tr>`).join('')}</table></section>`;
 }
 export function renderAdminSettings(){
   return hdr('Portal<br>Settings',stat('gear','4 roles','Student, Mentor, HOD, Admin'))+`
@@ -560,7 +794,46 @@ export function renderAdminSettings(){
     <label class="lbl">Allowed file types<input name="ft" class="inp" value="${esc(S.settings.allowedTypes)}"></label>
     <div class="fl"><label class="lbl">Max upload (MB)<input name="mb" type="number" class="inp" value="${S.settings.maxUploadMb}"></label><label class="lbl">Team size<input name="ts" type="number" class="inp" value="${S.settings.teamSize}"></label></div>
     <div class="fa"><button class="btn" type="submit">Save settings</button></div>
-  </form></section>`;
+  </form></section>
+  <section class="card narrow stack"><div class="ch"><h2>Backup &amp; restore</h2></div>
+    <p class="mut sm">Download a full JSON backup of the portal data, or restore from a backup file. Restoring replaces the current portal data — use with care.</p>
+    <div class="row"><button class="btn" onclick="downloadBackup()">Download backup</button></div>
+    <label class="lbl">Restore from backup file<input type="file" accept=".json,application/json" onchange="onRestoreFilePicked(this)"></label>
+    ${S._restoreFileName?`<div class="row bt"><span>${esc(S._restoreFileName)}</span><button class="btn d" onclick="confirmRestore()">Restore this backup</button></div>`:''}
+    ${S._restoreResult?restoreSummaryHtml(S._restoreResult):''}
+    ${S._restoreError?`<p class="err-text">${esc(S._restoreError)}</p>`:''}
+  </section>`;
+}
+export function restoreSummaryHtml(d){
+  if(!d||typeof d!=='object') return '<p class="mut sm">Restore complete.</p>';
+  const nums=Object.entries(d).filter(([,v])=>typeof v==='number');
+  if(!nums.length) return '<p class="mut sm">Restore complete.</p>';
+  return nums.map(([k,v])=>`<div class="row bt"><span>${esc(k)}</span><b>${v}</b></div>`).join('');
+}
+export async function downloadBackup(){
+  try{const n=await downloadFile('/admin/backup','mdcp-backup.json');say('Downloaded '+n);}
+  catch(e){say(e.message||'Backup download failed');}
+}
+export function onRestoreFilePicked(input){
+  const f=input.files?.[0];
+  if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{S._restoreSnapshot=JSON.parse(rd.result);S._restoreFileName=f.name;S._restoreError=null;S._restoreResult=null;render();}
+    catch(_){S._restoreError='That file is not valid backup JSON.';S._restoreSnapshot=null;S._restoreFileName=null;render();}
+  };
+  rd.readAsText(f);
+}
+export function confirmRestore(){
+  if(!S._restoreSnapshot){say('Choose a backup file first');return;}
+  modal('Restore backup','This replaces the current portal data with the contents of '+S._restoreFileName+'. This cannot be undone.',`<div class="fa"><button class="btn g" onclick="closeAll()">Cancel</button><button class="btn d" onclick="closeAll();runRestore()">Restore backup</button></div>`);
+}
+export function runRestore(){
+  if(!S._restoreSnapshot) return;
+  api('/admin/restore',{method:'POST',body:JSON.stringify({snapshot:S._restoreSnapshot,confirm:true})}).then(async d=>{
+    S._restoreResult=d;S._restoreError=null;
+    await hydrateWorkspace();render();say('Backup restored');
+  }).catch(e=>{S._restoreError=e.message;render();});
 }
 
 /* ==================== DEPARTMENT HEAD (SECTION 7) ==================== */
@@ -574,9 +847,12 @@ export function renderDeptHeadOverview(){
   const dept=S.user.dept||S.departments[0]?.id||'IT',teams=S.teams.filter(t=>t.dept===dept),mentors=S.mentors.filter(m=>m.dept===dept),escT=S.tickets.filter(t=>t.status==='Escalated');
   return hdr(`${esc(dept)}<br>Department`,stat('folder',teams.length,`${dept} Teams`)+stat('users',mentors.length,`${dept} Mentors`)+stat('bolt',escT.length,'Escalated tickets','<span class="pill">Action</span>'),`<button class="btn" onclick="exportCsv('teams')">${ic('dl')}Export ${esc(dept)} CSV</button>`)+`
   <div class="grid2">
-    <section class="card wrap"><div class="ch"><h2>${esc(dept)} Teams & Progress</h2></div><table class="tt"><tr><th>Team</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th></tr>${teams.map(t=>`<tr><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Mentor">${esc(myMentor(t)?myMentor(t).name:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)}</td></tr>`).join('')}</table></section>
+    <section class="card wrap"><div class="ch"><h2>${esc(dept)} Teams & Progress</h2></div><table class="tt"><tr><th>Team</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th></tr>${teams.map(t=>`<tr><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Mentor">${esc(myMentor(t)?myMentor(t).name:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)} ${atRiskPill(t)}${atRiskReasonsHtml(t)}</td></tr>`).join('')}</table></section>
     <section class="card stack"><div class="ch"><h2>Escalated Tickets</h2></div>${escT.map(t=>`<div class="row bt row-sep"><div><b>${esc(t.id)} · ${esc(t.title)}</b><div class="mut sm">${esc(t.desc)}</div></div><div class="row"><button class="btn s g" onclick="reassignEscalatedTicket('${t.id}')">Reassign</button><button class="btn s" onclick="api('/tickets/${t.id}/resolve',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Resolved');render()}).catch(e=>say(e.message))">Resolve</button></div></div>`).join('')||'<div class="empty sm">No escalated tickets.</div>'}</section>
-  </div>`;
+  </div>
+  <section class="card stack"><div class="ch"><h2>${esc(dept)} Submission Reviews</h2></div>
+    <div class="grid2">${teams.map(submissionReviewCard).join('')||'<div class="empty sm">No teams in this department yet.</div>'}</div>
+  </section>`;
 }
 
 /* ==================== SHELL & NAVIGATION ==================== */
@@ -584,18 +860,30 @@ export function navItemsForRole(role){
   if(role==='student') return [['home','Home','home'],['tasks','Tasks','task'],['tickets','Tickets','bolt'],['resources','Resources','folder'],['more','More','dots']];
   if(role==='mentor') return [['dashboard','Dashboard','bars'],['mentor_teams','My Teams','users'],['mentor_tickets','Tickets','bolt'],['resources','Resources','folder'],['mentor_submissions','Submissions','up'],['uploads','Uploads','up']];
   if(role==='department_head') return [['dept_overview','Overview','bars'],['dept_teams','Teams','users'],['dept_reports','Reports','dl']];
-  return [['overview','Overview','bars'],['adm_students','Students','users'],['adm_mentors','Mentors','shield'],['adm_teams','Teams','folder'],['adm_problems','Problems','doc'],['adm_monitoring','Monitoring','trend'],['adm_tickets','Tickets','bolt'],['adm_content','Content','bell'],['uploads','Uploads','up'],['adm_submissions','Submissions','up'],['adm_reports','Reports','dl'],['adm_settings','Settings','gear']];
+  return [['overview','Overview','bars'],['adm_students','Students','users'],['adm_users','Users','user'],['adm_mentors','Mentors','shield'],['adm_teams','Teams','folder'],['adm_problems','Problems','doc'],['adm_monitoring','Monitoring','trend'],['adm_tickets','Tickets','bolt'],['adm_content','Content','bell'],['uploads','Uploads','up'],['adm_submissions','Submissions','up'],['adm_reports','Reports','dl'],['adm_settings','Settings','gear']];
 }
-export function go(r){S.route=r;S.subView=null;closeAll();render();scrollTo(0,0);}
+/* Client-side route guard (FR-AUTH-03): admin-only views redirect
+   non-admin users to their own home route. The backend still enforces
+   every endpoint server-side; this only keeps the shell honest. */
+const ADMIN_ROUTES=['overview','adm_users','adm_students','adm_mentors','adm_teams','adm_problems','adm_monitoring','adm_tickets','adm_content','adm_submissions','adm_reports','adm_settings'];
+const HOME_ROUTE={student:'home',mentor:'dashboard',department_head:'dept_overview',admin:'overview'};
+export function go(r){
+  if(S.user&&ADMIN_ROUTES.includes(r)&&S.user.role!=='admin'){
+    say('You do not have access to that page');
+    S.route=HOME_ROUTE[S.user.role]||'home';S.subView=null;closeAll();render();scrollTo(0,0);return;
+  }
+  S.route=r;S.subView=null;closeAll();render();scrollTo(0,0);
+}
 export function renderRoute(){
   const r=S.route;
+  if(S.user&&ADMIN_ROUTES.includes(r)&&S.user.role!=='admin'){S.route=HOME_ROUTE[S.user.role]||'home';return renderRoute();}
   if(r==='home') return renderStudentHome();
   if(r==='team') return renderStudentTeam();
   if(r==='brief') return renderStudentBrief();
   if(r==='profile') return renderStudentProfile();
   if(r==='tasks') return renderStudentTasks();
   if(r==='tickets') return renderStudentTickets();
-  if(r==='resources') return renderResources(S.user.role==='mentor');
+  if(r==='resources') return renderResources(S.user.role==='mentor'||S.user.role==='department_head');
   if(r==='submissions') return renderStudentSubmissions();
   if(r==='notifications') return renderNotifications();
   if(r==='more') return renderStudentMore();
@@ -606,6 +894,7 @@ export function renderRoute(){
   if(r==='overview') return renderAdminOverview();
   if(r==='uploads') return renderUploads();
   if(r==='adm_students') return renderAdminStudents();
+  if(r==='adm_users') return renderAdminUsers();
   if(r==='adm_mentors') return renderAdminMentorsDepts();
   if(r==='adm_teams') return renderAdminTeams();
   if(r==='adm_problems') return renderAdminProblems();
@@ -669,11 +958,11 @@ document.addEventListener('click',e=>{
   if(c('#bInbox')){
     closeAll();
     const d=document.createElement('div');d.className='drawer';
-    d.innerHTML=`<button class="ib" onclick="$('.drawer')?.remove()" class="drawer-x" aria-label="Close">${ic('x')}</button><h2 class="title-lg">Activity</h2><p class="mut drawer-sub">Recent portal actions, newest first.</p>${S.auditLogs.map(l=>`<div class="act">${av(ini(l.actor))}<div><b>${esc(l.actor)}</b> ${esc(l.action)} · ${esc(l.entity)}<span class="mut sm">${esc(l.summary)} · ${esc(l.at)}</span></div></div>`).join('')}`;
+    d.innerHTML=`<button class="ib" onclick="$('.drawer')?.remove()" class="drawer-x" aria-label="Close">${ic('x')}</button><h2 class="title-lg">Activity</h2><p class="mut drawer-sub">Recent portal actions, newest first.</p>${S.auditLogs.map(l=>`<div class="act">${av(ini(l.actor))}<div><b>${esc(l.actor)}</b> ${esc(l.action)} · ${esc(l.entity)}<span class="mut sm">${esc(l.summary)} · ${esc(fmtDate(l.at))}</span></div></div>`).join('')}`;
     document.body.append(d);window.__motionOnDrawer?.(d);return; // motion hook (#09 drawer slide, #07 X morph)
   }
   if(c('#bBell')){
-    const p=pop(`<div class="ch"><b>Notifications</b><button class="btn s g" id="mar">Mark all read</button></div>${S.notifications.map(n=>`<button class="nt" onclick="go('notifications')">${ic('bell')}<span>${esc(n.text)}<small>${esc(n.time)}</small></span>${n.unread?'<i class="dot"></i>':''}</button>`).join('')}`,c('#bBell'));
+    const p=pop(`<div class="ch"><b>Notifications</b><button class="btn s g" id="mar">Mark all read</button></div>${S.notifications.map(n=>`<button class="nt" onclick="go('notifications')">${ic('bell')}<span>${esc(n.text)}<small>${esc(fmtDate(n.time))}</small></span>${n.unread?'<i class="dot"></i>':''}</button>`).join('')}`,c('#bBell'));
     if(innerWidth>=760){p.style.width='380px';p.style.left=Math.max(12,innerWidth-400)+'px'}
     $('#mar').onclick=()=>{api('/notifications/read-all',{method:'POST'}).catch(()=>{});S.notifications.forEach(n=>n.unread=false);render();say('All notifications marked read')};return;
   }
@@ -732,6 +1021,24 @@ async function handleDropFile(dz,file){
       if(realUrl&&rec.id){S.uploads=[rec,...(S.uploads||[])];say(`Uploaded ${file.name} (${kb} KB)`);}
       else say(`Selected ${file.name} (${kb} KB) — backend did not return a download URL`);
       if(S.route==='uploads')render();
+    }catch(err){say(err.message);}
+    return;
+  }
+  if(kind==='resource'||kind==='sub-apk'||kind==='sub-aab'||kind==='sub-docs'){
+    /* Upload the file and store the returned upload id in the form's
+       hidden field (resource uploadId / submission apkFileId, aabFileId,
+       docsFileId) — the id, not a fabricated URL, is what is saved. */
+    if(!S.token){say('Sign in to upload files.');return;}
+    const fieldMap={resource:'upid','sub-apk':'apkFileId','sub-aab':'aabFileId','sub-docs':'docsFileId'};
+    try{
+      const fd=new FormData();fd.append('file',file);
+      const rec=await api('/uploads',{method:'POST',body:fd});
+      const form=dz.closest('form');
+      const inp=form?.querySelector(`input[name=${fieldMap[kind]}]`);
+      if(inp&&rec.id)inp.value=rec.id;
+      const lbl=dz.querySelector('div');
+      if(lbl)lbl.textContent=`Attached: ${file.name} (${kb} KB)${rec.id?' — upload saved':''}`;
+      say(`Uploaded ${file.name} (${kb} KB)`);
     }catch(err){say(err.message);}
     return;
   }

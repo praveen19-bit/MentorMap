@@ -6,6 +6,18 @@ services:
     buildCommand: pip install -r backend/requirements.txt
     startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
+    # Persistent disk for uploads (PRD §9 file safety). COMMENTED OUT on
+    # purpose: Render disks require a paid instance type and this service
+    # is currently on the free plan — enabling the block below would fail
+    # deploys. To enable, upgrade the plan above (e.g. `starter`) and
+    # uncomment. Until then uploads live on Render's ephemeral disk and
+    # are lost on redeploy/restart; the supported alternative is S3
+    # (set S3_BUCKET / S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY, optionally
+    # S3_ENDPOINT_URL for R2/Supabase) — see README "Backup & restore".
+    # disks:
+    #   - name: uploads
+    #     mountPath: /opt/render/project/src/backend/uploads
+    #     sizeGB: 1
     envVars:
       - key: ENVIRONMENT
         value: production

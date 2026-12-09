@@ -104,16 +104,55 @@ def list_students(
 
 
 @router.get("/export")
-def export_students(current_user: dict[str, Any] = Depends(require_role("admin", "department_head"))):
+def export_students(
+    q: str = "",
+    dept: str = "All",
+    year: str = "All",
+    include_phone: bool = False,
+    current_user: dict[str, Any] = Depends(require_role("admin", "department_head")),
+):
+    """Student CSV export (FR-STU-06 / FR-ADM-05 / §11.4).
+
+    Accepts the same filters as GET /students (``q``, ``dept``,
+    ``year``) instead of always exporting everything, and is scoped to
+    the HOD's department. Phone numbers are excluded by default (PII
+    minimisation); ``include_phone=true`` works for admins only — HODs
+    never receive phone numbers. Every export is audit-logged.
+    """
+    from ..routers.admin import _log_export, _phone_allowed
+
     items = store.students
     if current_user["role"] == "department_head":
         items = [s for s in items if s["dept"] == current_user["dept"]]
+    if dept != "All":
+        items = [s for s in items if s["dept"] == dept]
+    if year != "All":
+        items = [s for s in items if str(s["year"]) == year]
+    if q.strip():
+        ql = q.strip().lower()
+        items = [s for s in items if ql in (s["id"] + s["name"] + s["email"]).lower()]
+    phone_included = _phone_allowed(current_user, include_phone)
+    header = ["ID", "Name", "Email"]
+    if phone_included:
+        header.append("Phone")
+    header += ["Dept", "Year", "Section", "Team"]
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["ID", "Name", "Email", "Phone", "Dept", "Year", "Section", "Team"])
+    writer.writerow(header)
     for s in items:
-        writer.writerow([s["id"], s["name"], s["email"], s["phone"], s["dept"], s["year"], s["section"], s["teamId"]])
+        row = [s["id"], s["name"], s["email"]]
+        if phone_included:
+            row.append(s.get("phone", ""))
+        row += [s["dept"], s["year"], s["section"], s["teamId"]]
+        writer.writerow(row)
     buf.seek(0)
+    _log_export(
+        current_user,
+        "students",
+        f"q={q}, dept={dept}, year={year}",
+        len(items),
+        phone_included=phone_included,
+    )
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",

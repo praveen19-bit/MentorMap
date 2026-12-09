@@ -71,10 +71,28 @@ def _public_user(user: dict[str, Any]) -> dict[str, Any]:
 
 
 def _find_user(identifier: str) -> Optional[dict[str, Any]]:
-    # Exact lookup on the normalised email only. The old fuzzy
-    # alphanumeric-normalisation fallback (audit 3.12) could match a
-    # different user than the one typed, so it is gone.
-    return store.users_by_email.get(identifier.strip().lower())
+    # Lookup order (PRD §7.1: "Student ID or registered email"):
+    # 1. exact normalised email (the old behaviour);
+    # 2. user id, case-insensitive (student IDs / roll numbers such as
+    #    1RV23CS014 are user ids, as are MNT-/HOD-/ADM- ids);
+    # 3. student record id (same value as the user id for students, but
+    #    checked explicitly so a student record always resolves).
+    # The old fuzzy alphanumeric-normalisation fallback (audit 3.12) is
+    # still gone — these are exact identifier matches only, and password
+    # verification is unchanged (no name-based or predictable-password
+    # fallbacks).
+    ident = (identifier or "").strip()
+    user = store.users_by_email.get(ident.lower())
+    if user is not None:
+        return user
+    uid = ident.upper()
+    user = store.users_by_id.get(uid)
+    if user is not None:
+        return user
+    st = store.get_student(uid)
+    if st is not None:
+        return store.users_by_id.get(st["id"])
+    return None
 
 
 @router.post("/login")
@@ -101,6 +119,13 @@ def login(request: Request, payload: LoginRequest, response: Response) -> dict[s
     ok = bool(user and user.get("password_hash") and verify_password(pw, user["password_hash"]))
     if not ok:
         record_failed_login(client_ip, email)
+        # Failed logins are audit-logged (FR-AUTH-06 / FR-ADM-06): the
+        # lockout counter alone leaves no trail. The actor is the
+        # identifier as supplied; the password is never logged. Saved
+        # explicitly — the persist middleware only saves on <400
+        # responses, and this one is a 401.
+        store.log_audit(email, "login_failed", "auth", f"Failed login attempt for {email}")
+        store.save_to_db()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
     if not user.get("is_active", True):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
@@ -176,6 +201,17 @@ def forgot_password(request: Request, payload: ForgotPasswordRequest) -> dict[st
     # link was sent. The honest behaviour until a token-based email flow
     # lands is to direct the user to an admin. Returning a generic message
     # (no 404 for unknown emails) also avoids user enumeration.
+    # The request IS recorded (FR-AUTH-04/05): admins can see reset
+    # requests in the audit log (GET /audit-logs, action
+    # "password_reset_requested") and reset the password from the admin
+    # users view. The actor is the identifier as supplied.
+    identifier = payload.email.strip()
+    store.log_audit(
+        identifier,
+        "password_reset_requested",
+        "auth",
+        "Password reset requested (no email provider configured; admin follow-up required)",
+    )
     return {"message": "Password reset by email is not available yet. Please contact your administrator to reset your password."}
 
 
