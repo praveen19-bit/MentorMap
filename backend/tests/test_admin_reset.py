@@ -1,8 +1,6 @@
 """Admin password reset, user edit/role/delete (FR-AUTH-04/05, FR-MEN-01)."""
 from __future__ import annotations
 
-import re
-
 import pytest
 from app.store import store
 from conftest import (
@@ -27,9 +25,8 @@ def test_admin_can_reset_password_and_temp_password_logs_in(client):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     temp = body["temporaryPassword"]
-    assert len(temp) == 16
-    assert re.search(r"[a-z]", temp) and re.search(r"[A-Z]", temp)
-    assert re.search(r"[0-9]", temp) and re.search(r"[!@#$%^&*]", temp)
+    # The initial password for a student is their roll number.
+    assert temp == "1RV23CS014"
     assert body["must_change_password"] is True
     # The temporary password works for login (by student id too) and the
     # account is flagged as must-change-password.
@@ -47,7 +44,10 @@ def test_admin_can_reset_password_and_temp_password_logs_in(client):
     # The reset is audit-logged (and the password itself is not in the log).
     actions = _audit_actions(client, headers)
     assert ("reset_password", "1RV23CS014") in actions
-    assert not any(temp in str(e) for e in store.audit_logs)
+    # The temporary password equals the roll number, so it legitimately
+    # appears as the audit entity — but never as a logged credential:
+    # no audit summary contains it.
+    assert not any(temp in (e.get("summary") or "") for e in store.audit_logs)
 
 
 def test_reset_password_requires_admin_and_known_user(client):

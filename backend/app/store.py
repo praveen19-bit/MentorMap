@@ -532,9 +532,11 @@ class DataStore:
     ) -> tuple[dict[str, Any], Optional[str]]:
         """Create a login account, or reuse the existing one for ``email``.
 
-        Returns ``(user, temp_password)``. A newly created user gets a
-        random temporary password (``secrets.token_urlsafe`` — never
-        predictable), ``must_change_password=True`` and ``is_active=True``.
+        Returns ``(user, temp_password)``. A newly created user gets its
+        initial temporary password — the roll number for students (the
+        user id), the full name for mentors and department heads, a
+        random password (``secrets.token_urlsafe``) for admins — plus
+        ``must_change_password=True`` and ``is_active=True``.
         If a user with that email already exists it is reused as-is and its
         password is NOT overwritten; ``temp_password`` is then ``None``.
         The caller must return the temp password ONLY in the admin-only
@@ -546,7 +548,12 @@ class DataStore:
         existing = self.find_user_by_email(email)
         if existing is not None:
             return existing, None
-        temp_password = secrets.token_urlsafe(12)
+        if role == "student":
+            issued = user_id
+        elif role in ("mentor", "department_head"):
+            issued = name
+        else:
+            issued = secrets.token_urlsafe(12)
         user = {
             "id": user_id,
             "name": name,
@@ -555,11 +562,11 @@ class DataStore:
             "dept": dept or "",
             "must_change_password": True,
             "is_active": True,
-            "password_hash": _seed_hash(temp_password),
+            "password_hash": _seed_hash(issued),
         }
         self.users_by_id[user_id] = user
         self.users_by_email[email] = user
-        return user, temp_password
+        return user, issued
 
     def change_user_email(self, user_id: str, new_email: str) -> Optional[dict[str, Any]]:
         """Move a user's email, keeping users_by_email in sync.

@@ -30,7 +30,7 @@ export function loadSigninHelp(){
 }
 function signinHelpBlock(){
   const h=S.signinHelp;
-  if(!h) return `<details class="mut sm"><summary>How do I sign in?</summary><p class="mut sm">Students: roll number or registered email. Mentors and department heads: registered email or ID. Admins: your admin login name, which may be a plain name rather than an email address.</p></details>`;
+  if(!h) return `<details class="mut sm"><summary>How do I sign in?</summary><p class="mut sm">Students: roll number or registered email. Mentors and department heads: registered email, ID, or full name. Admins: your admin login name, which may be a plain name rather than an email address.</p></details>`;
   return `<details class="mut sm"><summary>How do I sign in?</summary><p class="mut sm">Students — ${esc(h.student||'')}</p><p class="mut sm">Mentors — ${esc(h.mentor||'')}</p><p class="mut sm">Department heads — ${esc(h.department_head||'')}</p><p class="mut sm">Admins — ${esc(h.admin||'')}</p>${h.note?`<p class="mut sm">${esc(h.note)}</p>`:''}</details>`;
 }
 
@@ -244,10 +244,40 @@ export function renderStudentBrief(){
   </section>`;
 }
 
+/* Change password — shown on the profile page for every role. Uses the
+   existing POST /auth/change-password endpoint (old password verified,
+   except on a forced first sign-in where the user just authenticated
+   with their temporary password). The endpoint revokes every session
+   on success, so the user is signed out and must log in again. */
+export function renderChangePasswordCard(){
+  return `<section class="card narrow stack"><div class="ch"><h2>Change password</h2></div>
+    <p class="mut sm">Use a strong password only you know. After changing it you will need to sign in again with the new password.</p>
+    <form class="stack" onsubmit="event.preventDefault();changeOwnPassword(this)">
+      <span class="pill" id="cp-err" style="display:none"></span>
+      <label class="lbl">Current password<input name="cur" type="password" class="inp" required autocomplete="current-password"></label>
+      <label class="lbl">New password<input name="p1" type="password" class="inp" required autocomplete="new-password"></label>
+      <label class="lbl">Confirm new password<input name="p2" type="password" class="inp" required autocomplete="new-password"></label>
+      <div class="fa"><button class="btn" type="submit">Change password</button></div>
+    </form></section>`;
+}
+export function changeOwnPassword(form){
+  const err=form.querySelector('#cp-err');
+  const showErr=m=>{err.textContent=m;err.style.display='inline-block';};
+  if(form.p1.value.length<8){showErr('New password must be at least 8 characters');return;}
+  if(form.p1.value!==form.p2.value){showErr('New passwords do not match');return;}
+  err.style.display='none';
+  api('/auth/change-password',{method:'POST',body:JSON.stringify({old_password:form.cur.value,new_password:form.p1.value})}).then(d=>{
+    say(d.message||'Password updated — please sign in again');
+    S.token=null;S.refreshToken=null;S.user=null;S.authMode='login';render();if(window.MDCP_showLand)window.MDCP_showLand();
+  }).catch(e=>{showErr(e.message||'Could not change password');});
+}
+
 export function renderStudentProfile(){
+  const isStudent=S.user.role==='student';
   const me=S.students.find(s=>s.id===S.user.id)||{id:S.user.id,name:S.user.name,email:S.user.email||'',phone:'',dept:S.user.dept||'',year:'',section:'',github:''};
-  return hdr('My<br>Profile',stat('user',me.id,`${me.dept} · Year ${me.year} Sec ${me.section}`))+`
-  <section class="card narrow">
+  const sub=isStudent?`${me.dept} · Year ${me.year} Sec ${me.section}`:`${S.user.role.replace('_',' ')} · ${me.dept||'—'}`;
+  return hdr('My<br>Profile',stat('user',me.id,sub))+`
+  ${isStudent?`<section class="card narrow">
     <form class="stack" onsubmit="event.preventDefault();const p={phone:this.phone.value,email:this.email.value,github:this.github.value};api('/students/me/profile',{method:'PATCH',body:JSON.stringify(p)}).then(u=>{Object.assign(S.students.find(x=>x.id==='${me.id}'),u);say('Profile updated')}).catch(e=>say(e.message))">
       <label class="lbl">Phone number<input name="phone" class="inp" value="${esc(me.phone)}"></label>
       <label class="lbl">Email<input name="email" type="email" class="inp" value="${esc(me.email)}"></label>
@@ -265,7 +295,13 @@ export function renderStudentProfile(){
       <button class="qa" onclick="exportCsv('teams')">${rb('dl')}<div><b>Export CSV</b><span>Download the teams list</span></div>${ic('arr')}</button>
       <button class="qa" onclick="theme(document.documentElement.dataset.theme==='dark'?'light':'dark')">${rb('moon')}<div><b>Toggle theme</b><span>Switch light / dark</span></div>${ic('arr')}</button>
     </div>
-  </section>`;
+  </section>`:`<section class="card narrow stack"><div class="ch"><h2>Account</h2></div>
+    <div class="row bt"><span>Name</span><b>${esc(S.user.name)}</b></div>
+    <div class="row bt"><span>Sign-in name</span><b>${esc(S.user.email||S.user.id)}</b></div>
+    <div class="row bt"><span>Role</span><b>${esc(S.user.role.replace('_',' '))}</b></div>
+    <div class="row bt"><span>Department</span><b>${esc(S.user.dept||'—')}</b></div>
+  </section>`}
+  ${renderChangePasswordCard()}`;
 }
 
 export function renderStudentTasks(){
@@ -956,7 +992,95 @@ export function renderAdminUsers(){
   `<p class="mut sm">Login names are shown in the Email column. An admin account's login name may be a plain name rather than an email address — sign in with the login name shown here, not a guessed email address.</p>
   ${renderResetRequestsSection()}
   <div class="tb"><label class="srch">${ic('search')}<input type="search" placeholder="Search name, email, ID or role…" value="${esc(S.adminUsersSearch)}" oninput="onAdminUserSearch(this.value)"></label></div>`+
-  `<div id="adm-user-list">${renderAdminUserList()}</div>`;
+  `${renderBulkResetCard()}
+  <div id="adm-user-list">${renderAdminUserList()}</div>`;
+}
+/* ==================== BULK PASSWORD RESET (FR-AUTH-05) ==================== */
+/* Reset temporary passwords for many users at once (e.g. all 1,132
+   students). The backend resets at most 100 per call — hashing is
+   ~50ms per password — so this pages through with limit/offset and
+   accumulates the results in memory only. Nothing is written to a
+   server file or localStorage; the CSV is generated client-side from
+   the accumulated rows, and the admin is warned to delete it after
+   distributing the passwords. */
+function bulkState(){
+  return S._bulk||(S._bulk={role:'All',dept:'All',year:'All',preview:null,running:false,done:0,total:0,rows:[],error:null,finished:false,runDesc:''});
+}
+function bulkFilters(){
+  const b=bulkState(),f={};
+  if(b.role&&b.role!=='All')f.role=b.role;
+  if(b.dept&&b.dept!=='All')f.dept=b.dept;
+  if(b.year&&b.year!=='All')f.year=+b.year;
+  return f;
+}
+function descFilters(f){
+  return [(f.role||'all roles'),(f.dept?'dept '+f.dept:'all departments'),(f.year?('year '+f.year):'all years')].join(', ');
+}
+function renderBulkResetCard(){
+  const b=bulkState(),p=b.preview,running=b.running;
+  const skipped=p?((p.skipped?.admin||0)+(p.skipped?.inactive||0)):0;
+  const pct=b.total?Math.round(100*b.done/b.total):0;
+  return `<section class="card stack"><div class="ch"><h2>Bulk reset passwords</h2>${b.total?`<span class="pill">${b.done} of ${b.total}</span>`:''}</div>
+    <p class="mut sm">Set each matching user's temporary password to their roll number (students) or full name (mentors and department heads) — shown once, for download. Admins are never reset, and inactive accounts are skipped. Everyone must change the temporary password on first sign-in.</p>
+    <div class="tb">${dd('Role',b.role,['All','student','mentor','department_head'],'setBulkRole')}${dd('Dept',b.dept,['All',...S.departments.map(d=>d.id)],'setBulkDept')}${dd('Year',b.year==='All'?'All years':'Year '+b.year,[{v:'All',t:'All years'},{v:'1',t:'Year 1'},{v:'2',t:'Year 2'},{v:'3',t:'Year 3'},{v:'4',t:'Year 4'}],'setBulkYear')}</div>
+    ${b.error?`<p class="err-text">${esc(b.error)}</p>${b.rows.length?`<p class="mut sm">Passwords already reset are still available to download below — download them before leaving this page.</p>`:''}`:''}
+    ${p?`<div class="row bt"><span>Users matching these filters</span><b>${p.matched}</b></div>${skipped?`<div class="row bt"><span>Skipped (admins / inactive)</span><b>${skipped}</b></div>`:''}`:''}
+    ${running?`<div class="progress"><i style="width:${pct}%"></i></div><p class="mut sm">Resetting… ${b.done} of ${b.total} done. Do not leave this page until it finishes.</p>`:''}
+    ${b.finished?`<div class="row bt"><span>Temporary passwords ready</span><b>${b.rows.length}</b></div><p class="mut sm">For ${esc(b.runDesc||'the selected filters')}. Download the CSV, share each password only with its owner, then delete the file — these passwords will not be shown again.</p>`:''}
+    <div class="row"><button class="btn g" ${running?'disabled':''} onclick="previewBulkReset()">Preview count</button>${p&&p.matched>0?`<button class="btn d" ${running?'disabled':''} onclick="confirmBulkReset()">Reset ${p.matched} password${p.matched===1?'':'s'}</button>`:''}${b.rows.length?`<button class="btn" onclick="downloadBulkResetCsv()">Download passwords (CSV)</button><button class="btn g" onclick="clearBulkReset()">Clear results</button>`:''}</div></section>`;
+}
+export function setBulkRole(v){const b=bulkState();b.role=v;b.preview=null;render();}
+export function setBulkDept(v){const b=bulkState();b.dept=v;b.preview=null;render();}
+export function setBulkYear(v){const b=bulkState();b.year=v;b.preview=null;render();}
+export function previewBulkReset(){
+  const b=bulkState();b.error=null;b.preview=null;render();
+  api('/admin/users/bulk-reset-password',{method:'POST',body:JSON.stringify({dry_run:true,...bulkFilters()})}).then(d=>{bulkState().preview=d;render();}).catch(e=>{bulkState().error=e.message||'Could not preview';render();say(bulkState().error);});
+}
+export function confirmBulkReset(){
+  const b=bulkState(),p=b.preview;
+  if(!p||!p.matched) return;
+  const skipped=(p.skipped?.admin||0)+(p.skipped?.inactive||0);
+  modal('Reset '+p.matched+' passwords?','Each matching user gets their roll number (students) or full name (mentors and department heads) as a temporary password. '+(b.rows.length?'Passwords from the previous run that you have not downloaded will be discarded. ':''),`<div class="stack"><p class="mut sm">${p.matched} user(s) will be reset in batches of 100. ${skipped?skipped+' account(s) skipped (admins / inactive). ':''}The temporary passwords are shown once, for download — share each one only with its owner and delete the file after distributing.</p><div class="fa"><button class="btn g" onclick="closeAll()">Cancel</button><button class="btn d" onclick="closeAll();runBulkReset()">Reset ${p.matched} password${p.matched===1?'':'s'}</button></div></div>`);
+}
+export async function runBulkReset(){
+  const b=bulkState(),p=b.preview;
+  if(!p||b.running) return;
+  const f=bulkFilters(),total=p.matched;
+  b.running=true;b.error=null;b.finished=false;b.rows=[];b.done=0;b.total=total;b.runDesc=descFilters(f);render();
+  let offset=0;
+  try{
+    while(offset<total){
+      const d=await api('/admin/users/bulk-reset-password',{method:'POST',body:JSON.stringify({...f,limit:100,offset})});
+      const rows=d.reset||[];
+      if(!rows.length) break;
+      b.rows.push(...rows);b.done+=rows.length;offset+=rows.length;render();
+    }
+    b.finished=true;
+    say('Bulk reset complete — '+b.rows.length+' temporary password(s) ready to download');
+  }catch(e){
+    b.error=e.message||'Bulk reset failed';
+    say(b.error);
+  }finally{
+    b.running=false;render();
+  }
+}
+export function downloadBulkResetCsv(){
+  const b=bulkState();
+  if(!b.rows.length){say('Nothing to download yet');return;}
+  const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  const lines=[['id','name','email','role','department','temporary_password'].join(',')];
+  for(const r of b.rows)lines.push([r.id,r.name,r.email,r.role,r.dept||'',r.temporary_password].map(q).join(','));
+  const blob=new Blob([lines.join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='bulk-passwords-'+new Date().toISOString().slice(0,10)+'.csv';
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  say('Downloaded '+b.rows.length+' temporary password(s) — delete the file after distributing');
+}
+export function clearBulkReset(){
+  S._bulk={role:'All',dept:'All',year:'All',preview:null,running:false,done:0,total:0,rows:[],error:null,finished:false,runDesc:''};
+  render();
 }
 export function openCreateUserModal(){
   modal('Create user','New login account. A temporary password is shown once — share it securely.',`<form class="stack" onsubmit="event.preventDefault();const err=$('#cu-err');const role=this.role.value;if(role==='student'&&!this.uid.value.trim()){err.textContent='Student accounts require an ID (registration number).';err.style.display='inline-block';return;}api('/admin/users',{method:'POST',body:JSON.stringify({name:this.name.value,email:this.email.value,role,dept:this.dept.value,id:this.uid.value.trim()||undefined})}).then(u=>{closeAll();loadAdminUsers();showTempPassword('Account created for '+u.name,u.temporary_password||u.temporaryPassword,'User ID: '+u.id);}).catch(e=>{err.textContent=e.message;err.style.display='inline-block'})">
@@ -1367,6 +1491,7 @@ document.addEventListener('click',e=>{
       <button class="mi" onclick="closeAll();go(S.user.role==='student'?'tickets':'mentor_tickets');if(S.user.role==='student')openCreateTicketModal()">${ic('bolt')}New ticket</button>
       <button class="mi" onclick="closeAll();go(S.user.role==='student'?'team':S.user.role==='mentor'?'mentor_teams':'overview')">${ic('users')}My team / Overview</button>
       ${S.user.role==='admin'?`<button class="mi" onclick="closeAll();go('adm_users')">${ic('user')}Users & passwords</button>`:''}
+      <button class="mi" onclick="closeAll();go('profile')">${ic('user')}Change password</button>
       <button class="mi" onclick="closeAll();exportCsv('teams')">${ic('dl')}Export CSV</button>
       <button class="mi" onclick="theme(document.documentElement.dataset.theme==='dark'?'light':'dark');closeAll()">${ic('moon')}Toggle theme</button><hr>
       <button class="mi" onclick="modal('Keyboard shortcuts','Move faster without the mouse.','<div class=row style=justify-content:space-between><span>Search</span><kbd>⌘ / Ctrl + K</kbd></div><div class=row style=justify-content:space-between;margin-top:8px><span>Close dialogs</span><kbd>Esc</kbd></div>')">${ic('cmd')}Keyboard shortcuts</button><hr>

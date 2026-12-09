@@ -10,8 +10,6 @@ the temporary password.
 """
 from __future__ import annotations
 
-import re
-
 from app.store import store
 from tests.conftest import (
     STUDENT_EMAIL,
@@ -28,9 +26,8 @@ def test_admin_reset_flow_end_to_end(client):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     temp = body["temporaryPassword"]
-    assert len(temp) == 16
-    assert re.search(r"[a-z]", temp) and re.search(r"[A-Z]", temp)
-    assert re.search(r"[0-9]", temp) and re.search(r"[!@#$%^&*]", temp)
+    # The initial password for a student is their roll number.
+    assert temp == "1RV23CS014"
     assert body["must_change_password"] is True
 
     # 2. The temporary password logs in; the account is flagged.
@@ -62,11 +59,13 @@ def test_admin_reset_flow_end_to_end(client):
     ).status_code == 401
 
     # 4. The reset is audit-logged, and the temporary password never
-    # appears in the audit log.
+    # appears in the audit log as a credential. (It equals the roll
+    # number, so it legitimately appears as the audit entity — only the
+    # summaries are checked here.)
     actions = [
         (e["action"], e["entity"])
         for e in client.get("/api/v1/audit-logs", headers=headers).json()["items"]
     ]
     assert ("reset_password", "1RV23CS014") in actions
     assert ("change_password", "1RV23CS014") in actions
-    assert not any(temp in str(e) for e in store.audit_logs)
+    assert not any(temp in (e.get("summary") or "") for e in store.audit_logs)
