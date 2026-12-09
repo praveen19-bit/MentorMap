@@ -32,6 +32,12 @@ class ProblemUpdate(BaseModel):
     features: Optional[str] = None
 
 
+def _problem_sort_key(p: dict[str, Any]) -> tuple[int, str]:
+    pid = str(p.get("id", ""))
+    num = "".join(ch for ch in pid if ch.isdigit())
+    return (int(num) if num else 999999, pid)
+
+
 @router.get("")
 def list_problems(
     q: str = "",
@@ -42,7 +48,7 @@ def list_problems(
     # FR-DEP-02: students/mentors see only problems of their own
     # department — where the record carries a dept. Problem statements
     # without a dept are program-wide and stay visible to everyone.
-    items = store.problems
+    items = sorted(store.problems, key=_problem_sort_key)
     if current_user["role"] in ("student", "mentor"):
         items = [p for p in items if not p.get("dept") or p["dept"] == current_user.get("dept")]
     items = apply_search(items, q, ["id", "title", "problem", "context", "target"])

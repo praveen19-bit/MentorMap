@@ -169,13 +169,13 @@ export function reviewSubmission(teamId,decision){
 /* ==================== STUDENT (SECTIONS 2 & 3) ==================== */
 export function renderStudentHome(){
   const tm=myTeam();
-  if(!tm) return hdr('Welcome,<br>'+esc(S.user.name.split(' ')[0]),'')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Ask your mentor or an admin to assign you to a team. Your tasks, tickets and submissions will appear here once you are assigned.</p></section>`;
+  if(!tm) return hdr('Welcome, <br>'+esc(S.user.name.split(' ')[0]),'')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Ask your mentor or an admin to assign you to a team. Your tasks, tickets and submissions will appear here once you are assigned.</p></section>`;
   const mn=myMentor(tm);
   const tks=S.tasks.filter(t=>t.teamId===tm.id);
   const due=tks.filter(t=>t.status!=='Completed').length;
   const overdue=tks.filter(t=>t.status==='Overdue').length;
   const openTck=S.tickets.filter(t=>t.teamId===tm.id&&['Open','In progress','Escalated'].includes(t.status)).length;
-  return hdr(`Welcome,<br>${esc(S.user.name.split(' ')[0])}`,
+  return hdr(`Welcome, <br>${esc(S.user.name.split(' ')[0])}`,
     stat('users',tm.id,tm.name)+stat('task',due,'Tasks due',overdue?`<span class="pill">${overdue} overdue</span>`:'')+stat('bolt',openTck,'Open tickets'))+`
   <div class="g-ov">
     <div class="stack">
@@ -195,21 +195,21 @@ export function renderStudentHome(){
       </section>
       <section class="card">
         <div class="ch"><h2>Announcements</h2><button class="ib" onclick="go('notifications')" aria-label="Notifications">${ic('arr')}</button></div>
-        ${S.announcements.map(a=>`<div class="act">${av('AN')}<div><b>${esc(a.title)}</b> <span class="tag">${esc(a.audience)}</span><span class="mut sm mt-4">${esc(a.body)}</span></div></div>`).join('')}
+        ${S.announcements.length?S.announcements.map(a=>`<div class="act">${av('AN')}<div><b>${esc(a.title)}</b> <span class="tag">${esc(a.audience)}</span><span class="mut sm mt-4">${esc(a.body)}</span></div></div>`).join(''):'<div class="empty empty-sm">No announcements yet.</div>'}
       </section>
     </div>
     <section class="card">
       <div class="ch"><h2>Upcoming tasks</h2><button class="btn s" onclick="go('tasks')">View all</button></div>
-      <div class="hot">${tks.map(t=>`<div class="dcard clickable" onclick="S.subView={type:'task',id:'${t.id}'};go('tasks')"><div class="t"><span>Due ${esc(t.due)}</span>${stPill(t.status)}</div><h3>${esc(t.title)}</h3><div class="bt"><div><b>${t.progress}%</b><span>Progress</span></div>${av(ini(S.user.name))}</div></div>`).join('')}</div>
+      ${tks.length?`<div class="hot">${tks.map(t=>`<div class="dcard clickable" onclick="S.subView={type:'task',id:'${t.id}'};go('tasks')"><div class="t"><span>Due ${esc(t.due)}</span>${stPill(t.status)}</div><h3>${esc(t.title)}</h3><div class="bt"><div><b>${t.progress}%</b><span>Progress</span></div>${av(ini(S.user.name))}</div></div>`).join('')}</div>`:'<div class="empty empty-sm">No upcoming tasks yet. Tasks assigned by your mentor will appear here.</div>'}
     </section>
   </div>`;
 }
 
 export function renderStudentTeam(){
   const tm=myTeam();
-  if(!tm) return hdr('My<br>Team','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Ask your mentor or an admin to assign you to a team.</p></section>`;
+  if(!tm) return hdr('My <br>Team','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Ask your mentor or an admin to assign you to a team.</p></section>`;
   const mn=myMentor(tm),members=S.students.filter(s=>s.teamId===tm.id);
-  return hdr(`${esc(tm.id)}<br>${esc(tm.name)}`,stat('users',`${members.length}/4`,'Team members')+stat('user',mn?mn.name:'No mentor assigned','Assigned mentor'))+`
+  return hdr(`${esc(tm.id)} <br>${esc(tm.name)}`,stat('users',`${members.length}/4`,'Team members')+stat('user',mn?mn.name:'No mentor assigned','Assigned mentor'))+`
   <div class="grid2">
     <section class="card stack">
       <div class="ch"><h2>Team links</h2>${stPill(tm.status)} ${atRiskPill(tm)}</div>
@@ -227,10 +227,10 @@ export function renderStudentTeam(){
 
 export function renderStudentBrief(){
   const tm=myTeam();
-  if(!tm) return hdr('Project<br>Brief','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Your project brief will appear here once you are assigned to a team.</p></section>`;
+  if(!tm) return hdr('Project <br>Brief','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Your project brief will appear here once you are assigned to a team.</p></section>`;
   const ps=myProblem(tm);
-  if(!ps) return hdr('Project<br>Brief','')+`<section class="card empty"><b>No project brief assigned yet</b><p class="mut sm">Your team has no problem statement linked yet.</p></section>`;
-  return hdr('Project<br>Brief',stat('doc',ps.id,'Assigned problem')+stat('folder',tm.id,tm.name))+`
+  if(!ps) return hdr('Project <br>Brief','')+`<section class="card empty"><b>No project brief assigned yet</b><p class="mut sm">Your team has no problem statement linked yet.</p></section>`;
+  return hdr('Project <br>Brief',stat('doc',ps.id,'Assigned problem')+stat('folder',tm.id,tm.name))+`
   <section class="card stack">
     <h2 class="title-md">${esc(ps.title)}</h2>
     <div class="grid2">
@@ -276,7 +276,7 @@ export function renderStudentProfile(){
   const isStudent=S.user.role==='student';
   const me=S.students.find(s=>s.id===S.user.id)||{id:S.user.id,name:S.user.name,email:S.user.email||'',phone:'',dept:S.user.dept||'',year:'',section:'',github:''};
   const sub=isStudent?`${me.dept} · Year ${me.year} Sec ${me.section}`:`${S.user.role.replace('_',' ')} · ${me.dept||'—'}`;
-  return hdr('My<br>Profile',stat('user',me.id,sub))+`
+  return hdr('My <br>Profile',stat('user',me.id,sub))+`
   ${isStudent?`<section class="card narrow">
     <form class="stack" onsubmit="event.preventDefault();const p={phone:this.phone.value,email:this.email.value,github:this.github.value};api('/students/me/profile',{method:'PATCH',body:JSON.stringify(p)}).then(u=>{Object.assign(S.students.find(x=>x.id==='${me.id}'),u);say('Profile updated')}).catch(e=>say(e.message))">
       <label class="lbl">Phone number<input name="phone" class="inp" value="${esc(me.phone)}"></label>
@@ -292,7 +292,6 @@ export function renderStudentProfile(){
       <button class="qa" onclick="go('tickets');openCreateTicketModal()">${rb('bolt')}<div><b>New ticket</b><span>Raise an issue with your mentor</span></div>${ic('arr')}</button>
       <button class="qa" onclick="go('team')">${rb('users')}<div><b>My team</b><span>Members, progress and links</span></div>${ic('arr')}</button>
       <button class="qa" onclick="go('home')">${rb('cal')}<div><b>Milestones</b><span>See where your team stands</span></div>${ic('arr')}</button>
-      <button class="qa" onclick="exportCsv('teams')">${rb('dl')}<div><b>Export CSV</b><span>Download the teams list</span></div>${ic('arr')}</button>
       <button class="qa" onclick="theme(document.documentElement.dataset.theme==='dark'?'light':'dark')">${rb('moon')}<div><b>Toggle theme</b><span>Switch light / dark</span></div>${ic('arr')}</button>
     </div>
   </section>`:`<section class="card narrow stack"><div class="ch"><h2>Account</h2></div>
@@ -306,7 +305,7 @@ export function renderStudentProfile(){
 
 export function renderStudentTasks(){
   const tm=myTeam();
-  if(!tm&&!S.subView) return hdr('Team<br>Tasks','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Your tasks will appear here once you are assigned to a team.</p></section>`;
+  if(!tm&&!S.subView) return hdr('Team <br>Tasks','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Your tasks will appear here once you are assigned to a team.</p></section>`;
   if(S.subView?.type==='task'){
     const tk=S.tasks.find(t=>t.id===S.subView.id);
     if(!tk){S.subView=null;return renderStudentTasks();}
@@ -334,13 +333,13 @@ export function renderStudentTasks(){
     </div>`;
   }
   const list=S.tasks.filter(t=>t.teamId===(tm&&tm.id));
-  return hdr('Team<br>Tasks',stat('task',list.length,'Total tasks')+stat('bolt',list.filter(t=>t.status==='Overdue').length,'Overdue'))+
-  `<div class="grid2">${list.map(t=>`<article class="card stack clickable" onclick="S.subView={type:'task',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · Due ${esc(t.due)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3>${milestoneNameFor(t)?`<span class="tag">${esc(milestoneNameFor(t))}</span>`:''}<div class="progress"><i style="width:${t.progress}%"></i></div><div class="row bt sm mut"><span>${t.progress}% complete</span><span>Open detail →</span></div></article>`).join('')}</div>`;
+  return hdr('Team <br>Tasks',stat('task',list.length,'Total tasks')+stat('bolt',list.filter(t=>t.status==='Overdue').length,'Overdue'))+
+  `<div class="grid2">${list.map(t=>`<article class="card stack clickable" onclick="S.subView={type:'task',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · Due ${esc(t.due)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3>${milestoneNameFor(t)?`<span class="tag">${esc(milestoneNameFor(t))}</span>`:''}<div class="progress"><i style="width:${t.progress}%"></i></div><div class="row bt sm mut"><span>${t.progress}% complete</span><span>Open detail →</span></div></article>`).join('')||'<div class="card empty"><b>No tasks yet</b><p class="mut sm">Tasks assigned by your mentor will appear here.</p></div>'}</div>`;
 }
 
 export function renderStudentTickets(){
   const tm=myTeam();
-  if(!tm&&!S.subView) return hdr('Support<br>Tickets','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">You can raise tickets once you are assigned to a team.</p></section>`;
+  if(!tm&&!S.subView) return hdr('Support <br>Tickets','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">You can raise tickets once you are assigned to a team.</p></section>`;
   if(S.subView?.type==='ticket'){
     const t=S.tickets.find(x=>x.id===S.subView.id);
     if(!t){S.subView=null;return renderStudentTickets();}
@@ -360,7 +359,7 @@ export function renderStudentTickets(){
   }
   const sts=['All','Open','In progress','Escalated','Resolved','Closed'];
   const list=S.tickets.filter(t=>t.teamId===(tm&&tm.id)&&(S.studentTicketFilter==='All'||t.status===S.studentTicketFilter));
-  return hdr('Support<br>Tickets',stat('bolt',list.length,'Matching tickets'),`<button class="btn" onclick="openCreateTicketModal()">${ic('plus')}Create ticket</button>`)+
+  return hdr('Support <br>Tickets',stat('bolt',list.length,'Matching tickets'),`<button class="btn" onclick="openCreateTicketModal()">${ic('plus')}Create ticket</button>`)+
   `<div class="tb"><div class="seg w">${sts.map(s=>`<button class="${S.studentTicketFilter===s?'on':''}" onclick="S.studentTicketFilter='${s}';render()">${s}</button>`).join('')}</div></div>`+
   `<div class="grid2">${list.map(t=>`<article class="card stack clickable" onclick="S.subView={type:'ticket',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · ${esc(t.category)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3><div class="mut sm">Priority: ${esc(t.priority)}</div></article>`).join('')||'<div class="card empty">No tickets in this status.</div>'}</div>`;
 }
@@ -386,9 +385,9 @@ export function renderResources(canManage=false){
   const cats=['All','Mobile SDK','API / Backend','Architecture','Deployment'];
   const stages=['All','Foundation','UI & State','Backend & API','Testing & Release'];
   const list=S.resources.filter(r=>(S.resourceCat==='All'||r.category===S.resourceCat)&&(S.resourceStage==='All'||r.stage===S.resourceStage));
-  return hdr('Learning<br>Resources',stat('folder',list.length,'Resources available'),canManage?`<button class="btn" onclick="openAddResourceModal()">${ic('plus')}Add resource</button>`:'')+
+  return hdr('Learning <br>Resources',stat('folder',list.length,'Resources available'),canManage?`<button class="btn" onclick="openAddResourceModal()">${ic('plus')}Add resource</button>`:'')+
   `<div class="tb">${dd('Category',S.resourceCat,cats,'setResCat')}${dd('Stage',S.resourceStage,stages,'setResStage')}</div>`+
-  `<div class="grid2">${list.map(r=>`<article class="card stack"><div class="row bt"><span class="tag">${esc(r.category)}</span><span class="tag">${esc(r.stage)}</span>${r.status?`<span class="tag">${esc(r.status)}</span>`:''}</div><h3 class="title-sm">${esc(r.title)}</h3><div class="row bt sm mut push-down"><span>By ${esc(r.by)}</span><a class="btn-open" href="${esc(r.url)}" target="_blank" rel="noopener">Open <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a></div>${canManage?`<div class="row"><button class="btn s g" onclick="openEditResourceModal('${r.id}')">Edit</button><button class="btn s d" onclick="confirmDeleteResource('${r.id}','${esc(r.title)}')">Delete</button></div>`:''}</article>`).join('')}</div>`;
+  `<div class="grid2">${list.map(r=>`<article class="card stack"><div class="row bt"><span class="tag">${esc(r.category)}</span><span class="tag">${esc(r.stage)}</span>${r.status?`<span class="tag">${esc(r.status)}</span>`:''}</div><h3 class="title-sm">${esc(r.title)}</h3><div class="row bt sm mut push-down"><span>By ${esc(r.by)}</span><a class="btn-open" href="${esc(r.url)}" target="_blank" rel="noopener">Open <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a></div>${canManage?`<div class="row"><button class="btn s g" onclick="openEditResourceModal('${r.id}')">Edit</button><button class="btn s d" onclick="confirmDeleteResource('${r.id}','${esc(r.title)}')">Delete</button></div>`:''}</article>`).join('')||'<div class="card empty"><b>No resources available</b><p class="mut sm">Resources published by mentors or administrators will appear here.</p></div>'}</div>`;
 }
 export function openEditResourceModal(rid){
   const r=S.resources.find(x=>x.id===rid);
@@ -409,9 +408,9 @@ export function confirmDeleteResource(rid,title){
 
 export function renderStudentSubmissions(){
   const tm=myTeam();
-  if(!tm) return hdr('Project<br>Submissions','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Your submission checklist will appear here once you are assigned to a team.</p></section>`;
+  if(!tm) return hdr('Project <br>Submissions','')+`<section class="card empty"><b>You are not assigned to a team yet</b><p class="mut sm">Your submission checklist will appear here once you are assigned to a team.</p></section>`;
   const sub=tm.submission;
-  return hdr('Project<br>Submissions',stat('up',sub.status,'Current status'))+`
+  return hdr('Project <br>Submissions',stat('up',sub.status,'Current status'))+`
   <div class="grid2">
     <section class="card stack">
       <div class="ch"><h2>Deliverables checklist</h2>${stPill(sub.status)}</div>
@@ -432,7 +431,7 @@ export function renderStudentSubmissions(){
     ${(sub.submitted_at||sub.submitted_by||sub.version)?`<section class="card stack"><div class="ch"><h2>Submission record</h2></div>${sub.submitted_at?`<div class="row bt"><span>Submitted</span><b>${esc(fmtDate(sub.submitted_at))}</b></div>`:''}${sub.submitted_by?`<div class="row bt"><span>Submitted by</span><b>${esc(sub.submitted_by)}</b></div>`:''}${sub.version?`<div class="row bt"><span>Version</span><b>${esc(sub.version)}</b></div>`:''}</section>`:''}
     <section class="card stack"><div class="ch"><h2>Uploaded files</h2></div>
       ${(()=>{const members=S.students.filter(s=>s.teamId===tm.id).map(s=>s.id);const files=(S.uploads||[]).filter(u=>members.includes(u.uploaded_by));return files.length?files.map(u=>`<div class="row bt"><div><b>${esc(u.filename||'Untitled')}</b><div class="mut sm">${u.size_bytes?Math.round(u.size_bytes/1024)+' KB · ':''}Uploaded by ${esc(u.uploaded_by)}</div></div><a class="btn s g" href="${esc(u.url||('/api/v1/uploads/'+u.id))}" target="_blank" rel="noopener">Download</a></div>`).join(''):'<div class="empty sm">No uploaded files linked to this team yet.</div>';})()}
-      <p class="mut sm">Files uploaded by a member of this team. See the Uploads page for the full list.</p>
+      <p class="mut sm">${S.user&&S.user.role==='student'?'Files uploaded by your team members on Tasks or Tickets.':'Files uploaded by a member of this team. See the Uploads page for the full list.'}</p>
     </section>
   </div>`;
 }
@@ -443,12 +442,13 @@ export function loadNotifications(){
 }
 export function renderNotifications(){
   loadNotifications();
-  return hdr('Notifications<br>& Settings',stat('bell',S.notifications.filter(n=>n.unread).length,'Unread'))+`
+  const unreadCount=S.notifications.filter(n=>n.unread).length;
+  return hdr('Notifications <br>& Settings',stat('bell',unreadCount,'Unread'))+`
   ${liveSyncLine()}
   <div class="grid2">
-    <section class="card stack"><div class="ch"><h2>Notifications</h2><button class="btn s g" onclick="api('/notifications/read-all',{method:'POST'}).then(()=>{S.notifications.forEach(n=>n.unread=false);say('All marked read');render()}).catch(e=>say(e.message))">Mark all read</button></div>
+    <section class="card stack"><div class="ch"><h2>Notifications</h2><button class="btn s g" ${unreadCount===0?'disabled':''} onclick="api('/notifications/read-all',{method:'POST'}).then(()=>{S.notifications.forEach(n=>n.unread=false);say('All marked read');render()}).catch(e=>say(e.message))">Mark all read</button></div>
       ${S.notifError?`<div class="card empty"><b class="err-text">Could not load notifications</b><p class="mut sm">Check your connection and try again.</p><button class="btn s" onclick="S.notifError=false;loadNotifications();render()">Retry</button></div>`:''}
-      ${S.notifications.map(n=>`<div class="act">${av('NT')}<div><b>${esc(n.text)}</b><span class="mut sm">${esc(fmtDate(n.time))} · ${n.unread?'Unread':'Read'}</span></div></div>`).join('')}
+      ${S.notifications.length?S.notifications.map(n=>`<div class="act">${av('NT')}<div><b>${esc(n.text)}</b><span class="mut sm">${esc(fmtDate(n.time))} · ${n.unread?'Unread':'Read'}</span></div></div>`).join(''):(!S.notifError?'<div class="empty empty-sm">No notifications yet.</div>':'')}
     </section>
     <section class="card stack"><div class="ch"><h2>Settings</h2></div>
       <div class="row bt"><span>Upload limits</span><span class="tag">${esc(S.settings.allowedTypes)} · ${S.settings.maxUploadMb} MB</span></div>
@@ -459,7 +459,7 @@ export function renderNotifications(){
 
 export function renderStudentMore(){
   const items=[['team','My team'],['brief','Project brief'],['submissions','Submissions & checklist'],['profile','My profile'],['notifications','Notifications & settings']];
-  return hdr('More<br>Options',stat('folder',String(items.length),'Quick sections'))+`
+  return hdr('More <br>Options',stat('folder',String(items.length),'Quick sections'))+`
   <div class="grid2">
     ${items.map(([id,lbl])=>`<button class="card row bt text-left" onclick="go('${id}')"><span class="title-sm">${lbl}</span>${ic('arr')}</button>`).join('')}
   </div>`;
@@ -472,7 +472,7 @@ export function renderMentorDashboard(){
   const studs=S.students.filter(s=>ids.has(s.teamId)).length;
   const overdue=S.tasks.filter(t=>ids.has(t.teamId)&&t.status==='Overdue').length;
   const q=S.tickets.filter(t=>ids.has(t.teamId)&&t.status!=='Closed').length;
-  return hdr('Mentor<br>Dashboard',stat('users',teams.length,'Assigned teams')+stat('user',studs,'Students')+stat('bolt',overdue,'Overdue tasks','<span class="pill">Action</span>')+stat('inbox',q,'Ticket queue'),`<button class="btn" onclick="openMentorTaskModal()">${ic('plus')}Create task</button>`)+`
+  return hdr('Mentor <br>Dashboard',stat('users',teams.length,'Assigned teams')+stat('user',studs,'Students')+stat('bolt',overdue,'Overdue tasks','<span class="pill">Action</span>')+stat('inbox',q,'Ticket queue'),`<button class="btn" onclick="openMentorTaskModal()">${ic('plus')}Create task</button>`)+`
   <section class="card"><div class="ch"><h2>Assigned teams</h2></div>
     <div class="wrap"><table class="tt"><tr><th>Team</th><th>Problem</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>
     ${teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Problem">${esc(myProblem(t)?myProblem(t).title:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}% <span class="mut sm">weighted</span></td><td data-label="Status">${stPill(t.status)} ${atRiskPill(t)}${atRiskReasonsHtml(t)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};go('mentor_teams')">Open</button></td></tr>`).join('')}
@@ -517,7 +517,7 @@ export function renderMentorTeams(){
       ${tab==='repository'?`<div>${tm.github?`GitHub: <a href="${esc(tm.github)}" target="_blank">${esc(tm.github)}</a>`:'No repository link recorded yet.'}</div><div>Submission: ${stPill(tm.submission.status)}</div>`:''}
     </section></div>`;
   }
-  return hdr('My<br>Teams',stat('users',teams.length,'Assigned teams'))+
+  return hdr('My <br>Teams',stat('users',teams.length,'Assigned teams'))+
   `<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>${teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Dept">${esc(t.dept)}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)} ${atRiskPill(t)}${atRiskReasonsHtml(t)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};render()">Open</button></td></tr>`).join('')}</table></section>`;
 }
 export function openTicketCommentModal(tid){
@@ -525,11 +525,11 @@ export function openTicketCommentModal(tid){
 }
 export function renderMentorTickets(){
   const ids=new Set(mentorTeams().map(t=>t.id)),list=S.tickets.filter(t=>ids.has(t.teamId));
-  return hdr('Ticket<br>Queue',stat('inbox',list.length,'Tickets'))+`<div class="grid2">${list.map(t=>`<article class="card stack"><div class="row bt"><span class="mut sm">${esc(t.id)} · ${esc(t.teamId)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3><p class="mut sm">${esc(t.desc)}</p><div class="row"><button class="btn s" onclick="api('/tickets/${t.id}/resolve',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${t.id}'),u);say('Resolved');render()}).catch(e=>say(e.message))">Resolve</button><button class="btn s d" onclick="api('/tickets/${t.id}/escalate',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${t.id}'),u);say('Escalated');render()}).catch(e=>say(e.message))">Escalate</button><button class="btn s g" onclick="openTicketCommentModal('${t.id}')">Comment</button></div></article>`).join('')}</div>`;
+  return hdr('Ticket <br>Queue',stat('inbox',list.length,'Tickets'))+`<div class="grid2">${list.map(t=>`<article class="card stack"><div class="row bt"><span class="mut sm">${esc(t.id)} · ${esc(t.teamId)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3><p class="mut sm">${esc(t.desc)}</p><div class="row"><button class="btn s" onclick="api('/tickets/${t.id}/resolve',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${t.id}'),u);say('Resolved');render()}).catch(e=>say(e.message))">Resolve</button><button class="btn s d" onclick="api('/tickets/${t.id}/escalate',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${t.id}'),u);say('Escalated');render()}).catch(e=>say(e.message))">Escalate</button><button class="btn s g" onclick="openTicketCommentModal('${t.id}')">Comment</button></div></article>`).join('')||'<div class="card empty">No tickets in queue.</div>'}</div>`;
 }
 export function renderMentorSubmissions(){
   const teams=mentorTeams();
-  return hdr('Submission<br>Reviews',stat('up',teams.length,'Teams'))+`<div class="grid2">${teams.map(submissionReviewCard).join('')}</div>`;
+  return hdr('Submission <br>Reviews',stat('up',teams.length,'Teams'))+`<div class="grid2">${teams.map(submissionReviewCard).join('')||'<div class="card empty">No teams assigned yet.</div>'}</div>`;
 }
 
 /* ==================== ADMIN OPS (ff-features) ==================== */
@@ -882,15 +882,16 @@ export function renderAdminOverview(){
   const submitted=S.teams.filter(x=>x.submission&&['Submitted','Accepted'].includes(x.submission.status)).length;
   const subRate=S.teams.length?Math.round(submitted/S.teams.length*100):0;
   const dist=S.milestones.map(m=>{const n=S.teams.filter(x=>x.milestone===m.name).length;return {name:m.name,weight:m.weight,n,pct:S.teams.length?Math.round(n/S.teams.length*100):0};});
+  const atRiskCount=ov.at_risk_count??(Array.isArray(ov.at_risk_teams)?ov.at_risk_teams.length:Number(ov.at_risk_teams||0));
   const atRiskTeams=S.teams.filter(isAtRisk);
-  return hdr('Portal<br>Overview',stat('users',Number(ov.total_students).toLocaleString(),'Total students')+stat('folder',ov.total_teams,'Teams of 4')+stat('bolt',ov.open_tickets,'Open tickets','<span class="pill">'+ov.escalated_tickets+' escalated</span>')+stat('trophy',subRate+'%','Submission rate'),`<button class="btn" onclick="exportCsv('teams')">${ic('dl')}Export CSV</button>`)+`
+  return hdr('Portal <br>Overview',stat('users',Number(ov.total_students).toLocaleString(),'Total students')+stat('folder',ov.total_teams,'Teams of 4')+stat('bolt',ov.open_tickets,'Open tickets','<span class="pill">'+ov.escalated_tickets+' escalated</span>')+stat('trophy',subRate+'%','Submission rate'),`<button class="btn" onclick="exportCsv('teams')">${ic('dl')}Export CSV</button>`)+`
   <div class="g-ov">
-    <section class="card stack"><div class="ch"><h2>Teams by milestone</h2><span class="mut sm">${ov.at_risk_teams} at risk · ${ov.overdue_tasks} overdue tasks</span></div>
+    <section class="card stack"><div class="ch"><h2>Teams by milestone</h2><span class="mut sm">${atRiskCount} at risk · ${ov.overdue_tasks} overdue tasks</span></div>
       <div class="seglist">${dist.map((m,i)=>`<i style="flex:${Math.max(m.pct,2)};background:${['#5BA8F0','#A8D83A','#F47F5E','#13171A'][i%4]}"></i>`).join('')}</div>
       ${dist.map(m=>`<div class="row bt"><span>${esc(m.name)} (${m.weight}%)</span><b>${m.n} teams · ${m.pct}%</b></div>`).join('')}
     </section>
     <section class="card stack"><div class="ch"><h2>Departments</h2></div>
-      ${S.departments.map(d=>`<div class="lb"><span>•</span>${av(d.id,d.name)}<div><div class="row2"><span>${esc(d.name)}</span><span>${d.teams} teams</span></div><span class="mut sm">Head: ${esc(d.head)}</span></div></div>`).join('')}
+      ${S.departments.map(d=>`<div class="lb lb-dept">${av(d.id.slice(0,4).toUpperCase(),d.name)}<div><div class="row2"><span>${esc(d.name)}</span><span>${d.teams} teams</span></div><span class="mut sm">Head: ${esc(d.head)}</span></div></div>`).join('')}
     </section>
   </div>
   <section class="card stack"><div class="ch"><h2>At-risk teams</h2><span class="pill">${atRiskTeams.length}</span></div>
@@ -955,7 +956,7 @@ export function onAdminStudentSearch(v){
 }
 export function loadAdminStudents(){
   const q=(S.search||'').trim(),dept=S.adminStudentDept,year=S.adminStudentYear,page=S.adminStudentPage,page_size=10;
-  const paint=()=>{const el=$('#adm-student-list');if(el)el.innerHTML=renderAdminStudentList();};
+  const paint=()=>{const el=$('#adm-student-list');if(el)el.innerHTML=renderAdminStudentList();const st=$('#adm-students-stat');if(st)st.textContent=Number(S.adminStudentsTotal||0).toLocaleString();};
   const params=new URLSearchParams({q,dept,year,page:String(page),page_size:String(page_size)});
   api('/students?'+params.toString()).then(d=>{S.adminStudents=d.items||[];S.adminStudentsTotal=d.total||0;S.adminStudentPage=d.page||page;paint();}).catch(e=>say(e.message||'Could not load students'));
 }
@@ -968,7 +969,7 @@ export function renderAdminStudents(){
   const years=[{v:'All',t:'All years'},{v:'1',t:'Year 1'},{v:'2',t:'Year 2'},{v:'3',t:'Year 3'},{v:'4',t:'Year 4'}];
   const yrLabel=S.adminStudentYear==='All'?'All years':'Year '+S.adminStudentYear;
   if(S.adminStudents===null) loadAdminStudents();
-  return hdr('Student<br>Directory',stat('users',S.adminStudentsTotal,'Students'),`<button class="btn g" onclick="openImportModal()">${ic('up')}Import CSV</button><button class="btn g" onclick="exportCsv('students')">${ic('dl')}Export</button><button class="btn" onclick="openAddStudentModal()">${ic('plus')}Add student</button>`)+
+  return hdr('Student <br>Directory',stat('users',`<span id="adm-students-stat">${Number(S.adminStudentsTotal||0).toLocaleString()}</span>`,'Students'),`<button class="btn g" onclick="openImportModal()">${ic('up')}Import CSV</button><button class="btn g" onclick="exportCsv('students')">${ic('dl')}Export</button><button class="btn" onclick="openAddStudentModal()">${ic('plus')}Add student</button>`)+
   `<div class="tb"><label class="srch">${ic('search')}<input id="adm-search" type="search" placeholder="Search name or ID…" value="${esc(S.search)}" oninput="onAdminStudentSearch(this.value)"></label>${dd('Dept',S.adminStudentDept,depts,'setAdmDept')}${dd('Year',yrLabel,years,'setAdmYear')}${phoneExportOpt()}</div>`+
   `<div id="adm-student-list">${renderAdminStudentList()}</div>`;
 }
@@ -979,7 +980,7 @@ export function onAdminUserSearch(v){
 }
 export function loadAdminUsers(){
   const q=(S.adminUsersSearch||'').trim(),page=S.adminUsersPage,page_size=10;
-  const paint=()=>{const el=$('#adm-user-list');if(el)el.innerHTML=renderAdminUserList();};
+  const paint=()=>{const el=$('#adm-user-list');if(el)el.innerHTML=renderAdminUserList();const st=$('#adm-users-stat');if(st)st.textContent=Number(S.adminUsersTotal||0).toLocaleString();};
   api('/admin/users?'+new URLSearchParams({q,page:String(page),page_size:String(page_size)}).toString()).then(d=>{S.adminUsers=d.items||[];S.adminUsersTotal=d.total||0;S.adminUsersPage=d.page||page;paint();}).catch(e=>say(e.message||'Could not load users'));
 }
 export function renderAdminUserList(){
@@ -988,7 +989,7 @@ export function renderAdminUserList(){
 }
 export function renderAdminUsers(){
   if(S.adminUsers===null) loadAdminUsers();
-  return hdr('User<br>Accounts',stat('users',S.adminUsersTotal,'Users'),`<button class="btn" onclick="openCreateUserModal()">${ic('plus')}Create user</button>`)+
+  return hdr('User <br>Accounts',stat('users',`<span id="adm-users-stat">${Number(S.adminUsersTotal||0).toLocaleString()}</span>`,'Users'),`<button class="btn" onclick="openCreateUserModal()">${ic('plus')}Create user</button>`)+
   `<p class="mut sm">Login names are shown in the Email column. An admin account's login name may be a plain name rather than an email address — sign in with the login name shown here, not a guessed email address.</p>
   ${renderResetRequestsSection()}
   <div class="tb"><label class="srch">${ic('search')}<input type="search" placeholder="Search name, email, ID or role…" value="${esc(S.adminUsersSearch)}" oninput="onAdminUserSearch(this.value)"></label></div>`+
@@ -1157,14 +1158,14 @@ export function openImportStep2(preview){
 export function setDeptHead(did,name){api(`/departments/${did}/head`,{method:'PATCH',body:JSON.stringify({head:name})}).then(()=>{S.departments.find(x=>x.id===did).head=name;say('Head updated');render()}).catch(e=>say(e.message));}
 export function renderAdminMentorsDepts(){
   const heads=[...new Set(S.departments.map(d=>d.head).filter(Boolean))];
-  return hdr('Mentors &<br>Departments',stat('shield',S.mentors.length,'Mentors')+stat('folder',S.departments.length,'Departments'),`<button class="btn g" onclick="exportCsv('mentors')">${ic('dl')}Export mentors</button><button class="btn" onclick="openCreateDeptModal()">${ic('plus')}New department</button>`)+`
+  return hdr('Mentors & <br>Departments',stat('shield',S.mentors.length,'Mentors')+stat('folder',S.departments.length,'Departments'),`<button class="btn g" onclick="exportCsv('mentors')">${ic('dl')}Export mentors</button><button class="btn" onclick="openCreateDeptModal()">${ic('plus')}New department</button>`)+`
   <div class="grid2">
     <section class="card stack"><div class="ch"><h2>Mentors & workload</h2></div><div class="wrap"><table class="tt"><tr><th>Mentor</th><th>Dept</th><th>Workload</th><th>Tickets</th><th><span class="sr-only">Actions</span></th></tr>${S.mentors.map(m=>`<tr><td data-label="Mentor"><b>${esc(m.name)}</b></td><td data-label="Dept">${esc(m.dept)}</td><td data-label="Workload">${m.assignedTeams}/${m.maxTeams}</td><td data-label="Tickets">${m.openTickets}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="openEditUserModal('${m.id}')">Edit</button></td></tr>`).join('')}</table></div></section>
     <section class="card stack"><div class="ch"><h2>Departments & head assignment</h2></div>${S.departments.map(d=>`<div class="row bt row-sep"><div><b>${esc(d.id)} · ${esc(d.name)}</b><div class="mut sm">${d.teams} teams</div></div>${dd('Head',d.head,heads,`((v)=>setDeptHead('${d.id}',v))`)}</div>`).join('')}</section>
   </div>`;
 }
 export function renderAdminTeams(){
-  return hdr('Teams<br>Management',stat('folder',S.teams.length,'Teams'),`<button class="btn" onclick="openCreateTeamModal()">${ic('plus')}Create team</button>`)+
+  return hdr('Teams <br>Management',stat('folder',S.teams.length,'Teams'),`<button class="btn" onclick="openCreateTeamModal()">${ic('plus')}Create team</button>`)+
   `<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>${S.teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Dept">${esc(t.dept)}</td><td data-label="Mentor">${esc(myMentor(t)?myMentor(t).name:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)} ${atRiskPill(t)}${atRiskReasonsHtml(t)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="openEditTeamModal('${t.id}')">Edit</button></td></tr>`).join('')}</table></section>`;
 }
 export function openEditTeamModal(tid){
@@ -1208,16 +1209,32 @@ export function saveTeamEdit(tid,form){
   api(`/teams/${tid}`,{method:'PATCH',body:JSON.stringify(p)}).then(async()=>{await hydrateWorkspace();closeAll();say('Team '+tid+' updated');render();}).catch(e=>fail(e.message));
 }
 export function openCreateTeamModal(){
-  modal('Create team','Up to 4 students; duplicate team membership is blocked.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=st]:checked')].map(x=>x.value);const err=$('#tm-err');if(!sel.length||sel.length>4){err.textContent='Select 1 to 4 students.';err.style.display='inline-block';return;}api('/teams',{method:'POST',body:JSON.stringify({name:this.name.value,dept:this.dept.value,mentorId:this.mnt.value,problemId:this.ps.value,student_ids:sel})}).then(async tm=>{await hydrateWorkspace();closeAll();say('Team '+tm.id+' created');render()}).catch(e=>{err.textContent=e.message;err.style.display='inline-block'})">
+  const free=S.students.filter(s=>!s.teamId);
+  const m=modal('Create team','Up to 4 students; duplicate team membership is blocked.',`<form class="stack" onsubmit="event.preventDefault();const sel=[...this.querySelectorAll('input[name=st]:checked')].map(x=>x.value);const err=$('#tm-err');if(!sel.length||sel.length>4){err.textContent='Select 1 to 4 students.';err.style.display='inline-block';return;}api('/teams',{method:'POST',body:JSON.stringify({name:this.name.value,dept:this.dept.value,mentorId:this.mnt.value,problemId:this.ps.value,student_ids:sel})}).then(async tm=>{await hydrateWorkspace();closeAll();say('Team '+tm.id+' created');render()}).catch(e=>{err.textContent=e.message;err.style.display='inline-block'})">
     <span id="tm-err" class="pill" style="display:none"></span>
     <div class="fl"><label class="lbl">Team name<input name="name" class="inp" required></label><label class="lbl">Department<select name="dept" class="inp">${S.departments.map(d=>`<option>${esc(d.id)}</option>`).join('')}</select></label><label class="lbl">Mentor<select name="mnt" class="inp">${S.mentors.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label class="lbl">Problem<select name="ps" class="inp">${S.problems.map(p=>`<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select></label></div>
-    <div><span class="lbl">Select up to 4 students (first = Leader)</span><div class="grid2 mt-6">${S.students.map(s=>`<label class="row sm"><input type="checkbox" name="st" value="${s.id}"> ${esc(s.name)} ${s.teamId?'('+esc(s.teamId)+')':'(Free)'}</label>`).join('')}</div></div>
-    <div class="fa"><button class="btn" type="submit">Create team</button></div>
+    <div>
+      <div class="row bt"><span class="lbl">Select up to 4 unassigned students (first = Leader)</span><span class="mut sm">${free.length} available</span></div>
+      ${free.length?`<input id="tm-stu-search" type="search" class="inp mt-6" placeholder="Filter by name, ID, or dept…" autocomplete="off"><div id="tm-stu-list" class="grid2 mt-8 stu-pick-list"></div>`:'<div class="empty empty-sm mt-6">All students are currently assigned to teams.</div>'}
+    </div>
+    <div class="fa"><button class="btn" type="submit" ${free.length?'':'disabled'}>Create team</button></div>
   </form>`);
+  const listEl=m?.querySelector('#tm-stu-list'),qEl=m?.querySelector('#tm-stu-search');
+  if(!listEl) return;
+  const selected=new Set();
+  const draw=()=>{
+    const q=(qEl?.value||'').trim().toLowerCase();
+    const matches=(q?free.filter(s=>(s.name+' '+s.id+' '+s.dept).toLowerCase().includes(q)):free).slice(0,40);
+    listEl.innerHTML=matches.length?matches.map(s=>`<label class="row sm"><input type="checkbox" name="st" value="${esc(s.id)}" ${selected.has(s.id)?'checked':''}> <span>${esc(s.name)} <span class="mut">(${esc(s.id)} · ${esc(s.dept)})</span></span></label>`).join(''):'<div class="mut sm">No matching unassigned students.</div>';
+  };
+  listEl.addEventListener('change',e=>{if(e.target.name==='st'){if(e.target.checked)selected.add(e.target.value);else selected.delete(e.target.value);}});
+  qEl?.addEventListener('input',draw);
+  draw();
 }
 export function renderAdminProblems(){
-  return hdr('Problem<br>Statements',stat('doc',S.problems.length,'Statements'),`<button class="btn" onclick="openProblemModal()">${ic('plus')}New problem</button>`)+
-  `<div class="grid2">${S.problems.map(p=>`<article class="card stack"><div class="row bt"><b>${esc(p.id)} · ${esc(p.title)}</b><button class="btn s g" onclick="openProblemModal('${p.id}')">Edit</button></div><p class="mut sm">${esc(p.problem)}</p><div class="sm">Target: ${esc(p.target)}</div></article>`).join('')}</div>`;
+  const sorted=[...S.problems].sort((a,b)=>{const na=parseInt(String(a.id).replace(/\D/g,''),10)||999999,nb=parseInt(String(b.id).replace(/\D/g,''),10)||999999;return na!==nb?na-nb:String(a.id).localeCompare(String(b.id));});
+  return hdr('Problem <br>Statements',stat('doc',sorted.length,'Statements'),`<button class="btn" onclick="openProblemModal()">${ic('plus')}New problem</button>`)+
+  `<div class="grid2">${sorted.map(p=>`<article class="card stack"><div class="row bt"><b>${esc(p.id)} · ${esc(p.title)}</b><button class="btn s g" onclick="openProblemModal('${p.id}')">Edit</button></div><p class="mut sm">${esc(p.problem)}</p><div class="sm">Target: ${esc(p.target)}</div></article>`).join('')||'<div class="card empty"><b>No problem statements yet</b><p class="mut sm">Create a problem statement for student teams.</p></div>'}</div>`;
 }
 export function openProblemModal(pid){
   const p=pid?S.problems.find(x=>x.id===pid):{id:'PS-0'+(S.problems.length+1),title:'',context:'',problem:'',target:'',solution:'',outcome:'',features:''};
@@ -1235,7 +1252,7 @@ export function openProblemModal(pid){
 export function renderAdminMonitoring(){
   const w=S.milestones.reduce((a,b)=>a+b.weight,0);
   const selTeam=S.teams.find(t=>t.id===S.monitorTeamId)||S.teams.find(isAtRisk)||S.teams[0];
-  return hdr('Progress<br>Monitoring',stat('bolt',S.teams.filter(isAtRisk).length,'At-risk teams','<span class="pill">Flagged</span>')+stat('pie',w+'%','Milestone weight sum'))+`
+  return hdr('Progress <br>Monitoring',stat('bolt',S.teams.filter(isAtRisk).length,'At-risk teams','<span class="pill">Flagged</span>')+stat('pie',w+'%','Milestone weight sum'))+`
   <div class="stack">
     <section class="card stack"><div class="ch"><h2>Milestone weight settings</h2><span class="pill ${w===100?'g':''}">Total: ${w}%</span></div>
       <div class="grid2">${S.milestones.map((m,i)=>`<label class="lbl">${esc(m.name)}<input type="number" class="inp" value="${m.weight}" onchange="S.milestones[${i}].weight=+this.value;render()"></label>`).join('')}</div>
@@ -1257,8 +1274,8 @@ export function renderAdminMonitoring(){
 export function setTckAssignee(tid,name){api(`/tickets/${tid}/reassign`,{method:'POST',body:JSON.stringify({assignedTo:name})}).then(u=>{Object.assign(S.tickets.find(x=>x.id===tid),u);say('Reassigned');render()}).catch(e=>say(e.message));}
 export function renderAdminTickets(){
   const assignees=[...new Set([...S.mentors.map(m=>m.name),...S.departments.map(d=>d.head).filter(Boolean)])];
-  return hdr('Ticket<br>Administration',stat('inbox',S.tickets.length,'All tickets'),`<button class="btn" onclick="exportCsv('tickets')">${ic('dl')}Export tickets</button>`)+`
-  <div class="grid2">${S.tickets.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.title)}</b>${stPill(t.status)}</div><div class="mut sm">Team ${esc(t.teamId)} · Assigned: ${esc(t.assignedTo)}</div><div class="row">${dd('Assignee',t.assignedTo,assignees,`((v)=>setTckAssignee('${t.id}',v))`)}<button class="btn s d" onclick="api('/tickets/${t.id}/escalate',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Escalated');render()}).catch(e=>say(e.message))">Escalate</button></div></article>`).join('')}</div>`;
+  return hdr('Ticket <br>Administration',stat('inbox',S.tickets.length,'All tickets'),`<button class="btn" onclick="exportCsv('tickets')">${ic('dl')}Export tickets</button>`)+`
+  <div class="grid2">${S.tickets.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.title)}</b>${stPill(t.status)}</div><div class="mut sm">Team ${esc(t.teamId)} · Assigned: ${esc(t.assignedTo)}</div><div class="row">${dd('Assignee',t.assignedTo,assignees,`((v)=>setTckAssignee('${t.id}',v))`)}<button class="btn s d" onclick="api('/tickets/${t.id}/escalate',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Escalated');render()}).catch(e=>say(e.message))">Escalate</button></div></article>`).join('')||'<div class="card empty"><b>No support tickets yet</b><p class="mut sm">Tickets raised by student teams will appear here.</p></div>'}</div>`;
 }
 export function openNewAnnouncementModal(){
   modal('New announcement','Target by role or department.',`<form class="stack" onsubmit="event.preventDefault();api('/announcements',{method:'POST',body:JSON.stringify({title:this.t.value,body:this.b.value,audience:this.a.value})}).then(a=>{S.announcements.unshift(a);closeAll();say('Published');render()}).catch(e=>say(e.message))"><label class="lbl">Title<input name="t" class="inp" required></label><label class="lbl">Audience<select name="a" class="inp"><option>All</option><option>Role: Student</option><option>Role: Mentor</option>${S.departments.map(d=>`<option>Department: ${esc(d.id)}</option>`).join('')}</select></label><label class="lbl">Message<textarea name="b" class="inp" required></textarea></label><div class="fa"><button class="btn" type="submit">Publish</button></div></form>`);
@@ -1272,7 +1289,7 @@ export function loadUploads(){
 export function renderUploads(){
   loadUploads();
   const list=S.uploads||[];
-  return hdr('File<br>Uploads',stat('folder',list.length,'Files in this session'))+`
+  return hdr('File <br>Uploads',stat('folder',list.length,'Files in this session'))+`
   <div class="stack">
     <section class="card stack"><div class="ch"><h2>Upload a file</h2><span class="mut sm">Allowed: ${esc(S.settings.allowedTypes)} · max ${S.settings.maxUploadMb} MB</span></div>
       <div class="dropzone" data-drop="upload"><input type="file" hidden>${ic('up')}<div class="sm mt-6 fw500">Drag &amp; drop a file here, or click to browse</div></div>
@@ -1290,23 +1307,23 @@ export function renderAdminContent(){
   // are already gone. Only warn when demo ids are actually present, and
   // offer a reload straight from the server.
   const demoHere=(S.announcements||[]).some(a=>a.id==='ANN-01'||a.id==='ANN-02')||(S.resources||[]).some(r=>['RES-01','RES-02','RES-03','RES-04'].includes(r.id));
-  return hdr('Resources &<br>Announcements',stat('bell',S.announcements.length,'Announcements'),`<button class="btn" onclick="openNewAnnouncementModal()">${ic('plus')}New announcement</button>`)+
+  return hdr('Resources & <br>Announcements',stat('bell',S.announcements.length,'Announcements'),`<button class="btn" onclick="openNewAnnouncementModal()">${ic('plus')}New announcement</button>`)+
   `<div class="stack">
   ${demoHere?`<section class="card stack"><div class="ch"><h2>Seeing old demo rows?</h2></div>
     <p class="mut sm">This page shows the data loaded when you signed in. If old demo rows are still listed, reload it from the server — or run “Clean up demo data” from the Overview page, which deletes only the known demo rows and never touches real college data.</p>
     <div class="row"><button class="btn s g" onclick="reloadWorkspace()">Reload data from server</button><button class="btn s g" onclick="go('overview')">Go to Overview → Clean up demo data</button></div></section>`:''}
-  <section class="card stack">${S.announcements.map(a=>`<div class="act">${av('AN')}<div><b>${esc(a.title)}</b> <span class="tag">${esc(a.audience)}</span><span class="mut sm">${esc(a.body)}</span></div></div>`).join('')}</section><section class="card stack"><div class="ch"><h2>Uploads</h2><button class="btn s g" onclick="go('uploads')">Open uploads</button></div><p class="mut sm">File uploads with download links. Open the Uploads page to list, download, and delete files.</p></section>${renderResources(true)}</div>`;
+  <section class="card stack"><div class="ch"><h2>Announcements</h2></div>${S.announcements.length?S.announcements.map(a=>`<div class="act">${av('AN')}<div><b>${esc(a.title)}</b> <span class="tag">${esc(a.audience)}</span><span class="mut sm">${esc(a.body)}</span></div></div>`).join(''):'<div class="empty empty-sm">No announcements yet. Click "+ New announcement" to publish one.</div>'}</section><section class="card stack"><div class="ch"><h2>Uploads</h2><button class="btn s g" onclick="go('uploads')">Open uploads</button></div><p class="mut sm">File uploads with download links. Open the Uploads page to list, download, and delete files.</p></section>${renderResources(true)}</div>`;
 }
 export function renderAdminSubmissions(){
-  return hdr('Submission<br>Tracking',stat('up',S.teams.length,'Teams'),`<button class="btn" onclick="exportCsv('submissions')">${ic('dl')}Export submissions</button>`)+`<section class="card wrap"><table class="tt"><tr><th>Team</th><th>GitHub</th><th>APK</th><th>AAB</th><th>Docs</th><th>Status</th></tr>${S.teams.map(t=>`<tr><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="GitHub">${t.submission.source?'Yes':'No'}</td><td data-label="APK">${t.submission.apk?'Yes':'No'}</td><td data-label="AAB">${t.submission.aab?'Yes':'No'}</td><td data-label="Docs">${t.submission.docs?'Yes':'No'}</td><td data-label="Status">${stPill(t.submission.status)}</td></tr>`).join('')}</table></section>`;
+  return hdr('Submission <br>Tracking',stat('up',S.teams.length,'Teams'),`<button class="btn" onclick="exportCsv('submissions')">${ic('dl')}Export submissions</button>`)+`<section class="card wrap"><table class="tt"><tr><th>Team</th><th>GitHub</th><th>APK</th><th>AAB</th><th>Docs</th><th>Status</th></tr>${S.teams.map(t=>`<tr><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="GitHub">${t.submission.source?'Yes':'No'}</td><td data-label="APK">${t.submission.apk?'Yes':'No'}</td><td data-label="AAB">${t.submission.aab?'Yes':'No'}</td><td data-label="Docs">${t.submission.docs?'Yes':'No'}</td><td data-label="Status">${stPill(t.submission.status)}</td></tr>`).join('')}</table></section>`;
 }
 export function renderReportsAndAudit(dept=null){
-  return hdr(`${dept?dept+' ':''}Reports<br>& Audit Log`,stat('bars',S.auditLogs.length,'Audit entries'),`<button class="btn g" onclick="exportCsv('teams')">${ic('dl')}Teams CSV</button><button class="btn" onclick="exportCsv('students')">${ic('dl')}Students CSV</button>`)+
+  return hdr(`${dept?dept+' ':''}Reports <br>& Audit Log`,stat('bars',S.auditLogs.length,'Audit entries'),`<button class="btn g" onclick="exportCsv('teams')">${ic('dl')}Teams CSV</button><button class="btn" onclick="exportCsv('students')">${ic('dl')}Students CSV</button>`)+
   `<div class="tb">${phoneExportOpt()}<button class="btn s g" onclick="exportCsv('mentors')">${ic('dl')}Mentors CSV</button><button class="btn s g" onclick="exportCsv('tickets')">${ic('dl')}Tickets CSV</button><button class="btn s g" onclick="exportCsv('submissions')">${ic('dl')}Submissions CSV</button></div>`+
   `<section class="card wrap"><table class="tt"><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Entity</th><th>Summary</th></tr>${S.auditLogs.map(l=>`<tr><td data-label="Timestamp">${esc(fmtDate(l.at))}</td><td data-label="Actor"><b>${esc(l.actor)}</b></td><td data-label="Action"><span class="tag">${esc(l.action)}</span></td><td data-label="Entity">${esc(l.entity)}</td><td data-label="Summary" class="mut sm">${esc(l.summary)}</td></tr>`).join('')}</table></section>`;
 }
 export function renderAdminSettings(){
-  return hdr('Portal<br>Settings',stat('gear','4 roles','Student, Mentor, HOD, Admin'))+`
+  return hdr('Portal <br>Settings',stat('gear','4 roles','Student, Mentor, HOD, Admin'))+`
   <section class="card narrow"><form class="stack" onsubmit="event.preventDefault();const p={allowedTypes:this.ft.value,maxUploadMb:+this.mb.value,teamSize:+this.ts.value};api('/settings',{method:'PUT',body:JSON.stringify(p)}).then(s=>{S.settings=s;say('Settings saved')}).catch(e=>say(e.message))">
     <label class="lbl">Allowed file types<input name="ft" class="inp" value="${esc(S.settings.allowedTypes)}"></label>
     <div class="fl"><label class="lbl">Max upload (MB)<input name="mb" type="number" class="inp" value="${S.settings.maxUploadMb}"></label><label class="lbl">Team size<input name="ts" type="number" class="inp" value="${S.settings.teamSize}"></label></div>
@@ -1315,7 +1332,7 @@ export function renderAdminSettings(){
   <section class="card narrow stack"><div class="ch"><h2>Backup &amp; restore</h2></div>
     <p class="mut sm">Download a full JSON backup of the portal data, or restore from a backup file. Restoring replaces the current portal data — use with care.</p>
     <div class="row"><button class="btn" onclick="downloadBackup()">Download backup</button></div>
-    <label class="lbl">Restore from backup file<input type="file" accept=".json,application/json" onchange="onRestoreFilePicked(this)"></label>
+    <label class="lbl">Restore from backup file<input class="inp" type="file" accept=".json,application/json" onchange="onRestoreFilePicked(this)"></label>
     ${S._restoreFileName?`<div class="row bt"><span>${esc(S._restoreFileName)}</span><button class="btn d" onclick="confirmRestore()">Restore this backup</button></div>`:''}
     ${S._restoreResult?restoreSummaryHtml(S._restoreResult):''}
     ${S._restoreError?`<p class="err-text">${esc(S._restoreError)}</p>`:''}
@@ -1362,7 +1379,7 @@ export function reassignEscalatedTicket(tid){
 }
 export function renderDeptHeadOverview(){
   const dept=S.user.dept||S.departments[0]?.id||'IT',teams=S.teams.filter(t=>t.dept===dept),mentors=S.mentors.filter(m=>m.dept===dept),escT=S.tickets.filter(t=>t.status==='Escalated');
-  return hdr(`${esc(dept)}<br>Department`,stat('folder',teams.length,`${dept} Teams`)+stat('users',mentors.length,`${dept} Mentors`)+stat('bolt',escT.length,'Escalated tickets','<span class="pill">Action</span>'),`<button class="btn" onclick="exportCsv('teams')">${ic('dl')}Export ${esc(dept)} CSV</button>`)+`
+  return hdr(`${esc(dept)} <br>Department`,stat('folder',teams.length,`${dept} Teams`)+stat('users',mentors.length,`${dept} Mentors`)+stat('bolt',escT.length,'Escalated tickets','<span class="pill">Action</span>'),`<button class="btn" onclick="exportCsv('teams')">${ic('dl')}Export ${esc(dept)} CSV</button>`)+`
   <div class="grid2">
     <section class="card wrap"><div class="ch"><h2>${esc(dept)} Teams & Progress</h2></div><table class="tt"><tr><th>Team</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th></tr>${teams.map(t=>`<tr><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Mentor">${esc(myMentor(t)?myMentor(t).name:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)} ${atRiskPill(t)}${atRiskReasonsHtml(t)}</td></tr>`).join('')}</table></section>
     <section class="card stack"><div class="ch"><h2>Escalated Tickets</h2></div>${escT.map(t=>`<div class="row bt row-sep"><div><b>${esc(t.id)} · ${esc(t.title)}</b><div class="mut sm">${esc(t.desc)}</div></div><div class="row"><button class="btn s g" onclick="reassignEscalatedTicket('${t.id}')">Reassign</button><button class="btn s" onclick="api('/tickets/${t.id}/resolve',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Resolved');render()}).catch(e=>say(e.message))">Resolve</button></div></div>`).join('')||'<div class="empty sm">No escalated tickets.</div>'}</section>
@@ -1434,11 +1451,13 @@ export function render(){
   const items=navItemsForRole(S.user.role);
   const initials=ini(S.user.name);
   const unread=S.notifications.some(n=>n.unread);
+  const isStudent=S.user.role==='student';
+  const moreSubRoutes=['more','team','brief','submissions','profile','notifications'];
   root.innerHTML=`
   <header class="hd">
     <a class="logo" href="#" onclick="event.preventDefault();go('${items[0][0]}')"><i>${ic('sun')}</i>mdcp</a>
     <nav class="nav" aria-label="Main">
-      ${items.map(([id,lbl])=>`<button class="${S.route===id?'on':''}" onclick="go('${id}')">${esc(lbl)}</button>`).join('')}
+      ${items.map(([id,lbl])=>`<button class="${(S.route===id||(isStudent&&id==='more'&&moreSubRoutes.includes(S.route)))?'on':''}" onclick="go('${id}')">${esc(lbl)}</button>`).join('')}
     </nav>
     <div class="acts">
       <div class="hd-search${S._hdSearchOpen?' open':''}">
@@ -1456,7 +1475,7 @@ export function render(){
     <button data-r="plus" data-tip="Quick create" data-label="Create" aria-label="Create">${ic('plus')}</button>
     <button data-r="star" data-tip="Team / Quick links" data-label="Team" aria-label="Quick links">${ic('star')}</button>
     <button data-r="cal" data-tip="Milestones" data-label="Dates" aria-label="Milestones">${ic('cal')}</button>
-    <button data-r="dl" data-tip="Export CSV" data-label="Export" aria-label="Export CSV">${ic('dl')}</button>
+    ${S.user.role!=='student'?`<button data-r="dl" data-tip="Export CSV" data-label="Export" aria-label="Export CSV">${ic('dl')}</button>`:''}
     <hr>
     <button data-r="moon" data-tip="Toggle theme" data-label="Theme" aria-label="Toggle theme">${ic(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>
   </aside>
@@ -1480,13 +1499,14 @@ document.addEventListener('click',e=>{
   if(c('#bInbox')){
     closeAll();
     const d=document.createElement('div');d.className='drawer';
-    d.innerHTML=`<button class="ib" onclick="$('.drawer')?.remove()" class="drawer-x" aria-label="Close">${ic('x')}</button><h2 class="title-lg">Activity</h2><p class="mut drawer-sub">Recent portal actions, newest first.</p>${S.auditLogs.map(l=>`<div class="act">${av(ini(l.actor))}<div><b>${esc(l.actor)}</b> ${esc(l.action)} · ${esc(l.entity)}<span class="mut sm">${esc(l.summary)} · ${esc(fmtDate(l.at))}</span></div></div>`).join('')}`;
+    d.innerHTML=`<button class="ib drawer-x" onclick="$('.drawer')?.remove()" aria-label="Close">${ic('x')}</button><h2 class="title-lg">Activity</h2><p class="mut drawer-sub">Recent portal actions, newest first.</p>${S.auditLogs.length?S.auditLogs.map(l=>`<div class="act">${av(ini(l.actor))}<div><b>${esc(l.actor)}</b> ${esc(l.action)} · ${esc(l.entity)}<span class="mut sm">${esc(l.summary)} · ${esc(fmtDate(l.at))}</span></div></div>`).join(''):'<div class="empty empty-sm">No recent activity yet.</div>'}`;
     document.body.append(d);window.__motionOnDrawer?.(d);return; // motion hook (#09 drawer slide, #07 X morph)
   }
   if(c('#bBell')){
-    const p=pop(`<div class="ch"><b>Notifications</b><button class="btn s g" id="mar">Mark all read</button></div>${S.notifications.map(n=>`<button class="nt" onclick="go('notifications')">${ic('bell')}<span>${esc(n.text)}<small>${esc(fmtDate(n.time))}</small></span>${n.unread?'<i class="dot"></i>':''}</button>`).join('')}`,c('#bBell'));
+    const unreadCnt=S.notifications.filter(n=>n.unread).length;
+    const p=pop(`<div class="ch"><b>Notifications</b><button class="btn s g" id="mar" ${unreadCnt===0?'disabled':''}>Mark all read</button></div>${S.notifications.length?S.notifications.map(n=>`<button class="nt" onclick="go('notifications')">${ic('bell')}<span>${esc(n.text)}<small>${esc(fmtDate(n.time))}</small></span>${n.unread?'<i class="dot"></i>':''}</button>`).join(''):'<div class="empty empty-sm">No notifications yet.</div>'}`,c('#bBell'));
     if(innerWidth>=760){p.style.width='380px';p.style.left=Math.max(12,innerWidth-400)+'px'}
-    $('#mar').onclick=()=>{api('/notifications/read-all',{method:'POST'}).catch(()=>{});S.notifications.forEach(n=>n.unread=false);render();say('All notifications marked read')};return;
+    const mar=$('#mar');if(mar)mar.onclick=()=>{api('/notifications/read-all',{method:'POST'}).catch(()=>{});S.notifications.forEach(n=>n.unread=false);render();say('All notifications marked read')};return;
   }
   if(c('#bMe')){
     const th=S.theme;
@@ -1497,7 +1517,7 @@ document.addEventListener('click',e=>{
       <button class="mi" onclick="closeAll();go(S.user.role==='student'?'team':S.user.role==='mentor'?'mentor_teams':'overview')">${ic('users')}My team / Overview</button>
       ${S.user.role==='admin'?`<button class="mi" onclick="closeAll();go('adm_users')">${ic('user')}Users & passwords</button>`:''}
       <button class="mi" onclick="closeAll();go('profile')">${ic('user')}Change password</button>
-      <button class="mi" onclick="closeAll();exportCsv('teams')">${ic('dl')}Export CSV</button>
+      ${S.user.role!=='student'?`<button class="mi" onclick="closeAll();exportCsv('teams')">${ic('dl')}Export CSV</button>`:''}
       <button class="mi" onclick="theme(document.documentElement.dataset.theme==='dark'?'light':'dark');closeAll()">${ic('moon')}Toggle theme</button><hr>
       <button class="mi" onclick="modal('Keyboard shortcuts','Move faster without the mouse.','<div class=row style=justify-content:space-between><span>Search</span><kbd>⌘ / Ctrl + K</kbd></div><div class=row style=justify-content:space-between;margin-top:8px><span>Close dialogs</span><kbd>Esc</kbd></div>')">${ic('cmd')}Keyboard shortcuts</button><hr>
       ${['light','dark','system'].map(k=>`<button class="mi" onclick="theme('${k}');closeAll()">${ic(k==='dark'?'moon':'sun')}${k==='system'?'Match system':k[0].toUpperCase()+k.slice(1)}<span class="ml-auto">${th===k?'✓':''}</span></button>`).join('')}<hr>
@@ -1510,7 +1530,7 @@ document.addEventListener('click',e=>{
     else if(r==='moon')theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
     else if(r==='dl')exportCsv('teams');
     else if(r==='cal')pop(`<div class="ch"><b>Milestone weights</b></div>${S.milestones.map(m=>`<div class="row bt sm py-6"><span>${esc(m.name)}</span><b>${m.weight}%</b></div>`).join('')}`,x,'r');
-    else if(r==='plus')pop(`<button class="mi" onclick="go('tickets');openCreateTicketModal()">${ic('bolt')}New ticket</button><button class="mi" onclick="go('adm_teams');openCreateTeamModal()">${ic('folder')}New team</button>`,x,'r');
+    else if(r==='plus')pop(`${S.user.role!=='admin'?`<button class="mi" onclick="go('tickets');openCreateTicketModal()">${ic('bolt')}New ticket</button>`:''}${S.user.role==='admin'?`<button class="mi" onclick="go('adm_teams');openCreateTeamModal()">${ic('folder')}New team</button>`:''}`,x,'r');
     else if(r==='star')go(S.user.role==='student'?'team':S.user.role==='mentor'?'mentor_teams':'overview');
     return;
   }

@@ -3,11 +3,12 @@
 import { S, $, $$, esc, ic } from './state.js';
 
 /* ==================== OVERLAYS & HELPERS ==================== */
-export function say(t,undo){
+export function say(t,undo,kind){
   $('.toast')?.remove();
   const e=document.createElement('div');
-  e.className='toast';e.setAttribute('role','status');
-  e.innerHTML=`${ic('check')}<span>${esc(t)}</span>${undo?'<button>Undo</button>':''}`;
+  const isErr=kind==='error'||(!undo&&/\b(not authorized|do not have access|failed|error|invalid|unable|missing|blocked|required|not found|cannot)\b/i.test(String(t||'')));
+  e.className='toast'+(isErr?' err':'');e.setAttribute('role',isErr?'alert':'status');
+  e.innerHTML=`${ic(isErr?'bolt':'check')}<span>${esc(t)}</span>${undo?'<button>Undo</button>':''}`;
   document.body.append(e);
   if(undo)e.querySelector('button').onclick=()=>{undo();e.remove()};
   setTimeout(()=>e.remove(),4200);
@@ -17,7 +18,7 @@ export function pop(html,anchor,side){
   closeAll();
   const e=document.createElement('div');e.className='pop';e.innerHTML=html;document.body.append(e);
   const r=anchor.getBoundingClientRect();e.style.position='fixed';
-  if(innerWidth<760){e.style.left='12px';e.style.right='12px';e.style.minWidth='0';if(side==='r')e.style.bottom='88px';else e.style.top=(r.bottom+10)+'px';anchor.classList.add('on');return e}
+  if(innerWidth<760){e.style.left='12px';e.style.right='12px';e.style.minWidth='0';if(side==='r')e.style.bottom='88px';else{const hd=$('.hd');const anchorBottom=hd?Math.max(r.bottom,hd.getBoundingClientRect().bottom):r.bottom;e.style.top=(anchorBottom+8)+'px';}anchor.classList.add('on');return e}
   if(side==='r'){e.style.left=(r.right+12)+'px';e.style.top=Math.min(r.top,innerHeight-e.offsetHeight-12)+'px'}
   else{e.style.top=(r.bottom+10)+'px';e.style.left=Math.max(12,r.right-e.offsetWidth)+'px'}
   anchor.classList.add('on');return e;
