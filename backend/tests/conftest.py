@@ -31,6 +31,9 @@ os.environ["RATE_LIMIT_UPLOAD_MAX"] = "1000"
 # suite calls it in several tests from one TestClient IP, so raise it
 # for tests only (no test asserts the 5/min purge limit itself).
 os.environ["RATE_LIMIT_PURGE_DEMO_DATA_MAX"] = "1000"
+# Same for the bulk password reset (30/min in production; the suite
+# pages through several batches from one TestClient IP).
+os.environ["RATE_LIMIT_BULK_RESET_PASSWORD_MAX"] = "1000"
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:

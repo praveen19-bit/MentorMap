@@ -21,6 +21,7 @@ from .config import settings
 from .monitoring import init_sentry
 from .routers import admin, auth, mentors, notifications, problems, public, resources, students, submissions, tasks, teams, tickets
 from .security import (
+    RATE_LIMIT_BULK_RESET_PASSWORD,
     RATE_LIMIT_CSV_IMPORT_CONFIRM,
     RATE_LIMIT_CSV_IMPORT_PREVIEW,
     RATE_LIMIT_PURGE_DEMO_DATA,
@@ -166,6 +167,7 @@ _PATH_LIMITS: tuple[tuple[str, str, tuple[int, int]], ...] = (
     ("POST", f"{settings.api_prefix}/students/import/confirm", RATE_LIMIT_CSV_IMPORT_CONFIRM),
     ("POST", f"{settings.api_prefix}/uploads", RATE_LIMIT_UPLOAD),
     ("POST", f"{settings.api_prefix}/admin/purge-demo-data", RATE_LIMIT_PURGE_DEMO_DATA),
+    ("POST", f"{settings.api_prefix}/admin/users/bulk-reset-password", RATE_LIMIT_BULK_RESET_PASSWORD),
 )
 
 

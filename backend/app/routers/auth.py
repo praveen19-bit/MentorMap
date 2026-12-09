@@ -88,11 +88,16 @@ def _find_user(identifier: str) -> Optional[dict[str, Any]]:
     # 2. user id, case-insensitive (student IDs / roll numbers such as
     #    1RV23CS014 are user ids, as are MNT-/HOD-/ADM- ids);
     # 3. student record id (same value as the user id for students, but
-    #    checked explicitly so a student record always resolves).
+    #    checked explicitly so a student record always resolves);
+    # 4. full name, case-insensitive exact match — mentors and department
+    #    heads sign in with their name as the username, and their initial
+    #    password is that same name. A name shared by more than one
+    #    account is ambiguous and resolves to nobody (invalid
+    #    credentials); sign in with the email instead.
     # The old fuzzy alphanumeric-normalisation fallback (audit 3.12) is
     # still gone — these are exact identifier matches only, and password
-    # verification is unchanged (no name-based or predictable-password
-    # fallbacks).
+    # verification is unchanged (no case-insensitive password check, no
+    # extra fallbacks).
     ident = (identifier or "").strip()
     user = store.users_by_email.get(ident.lower())
     if user is not None:
@@ -104,6 +109,13 @@ def _find_user(identifier: str) -> Optional[dict[str, Any]]:
     st = store.get_student(uid)
     if st is not None:
         return store.users_by_id.get(st["id"])
+    named = [
+        u
+        for u in store.users_by_id.values()
+        if (u.get("name") or "").strip().lower() == ident.lower()
+    ]
+    if len(named) == 1:
+        return named[0]
     return None
 
 

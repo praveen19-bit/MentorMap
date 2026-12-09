@@ -68,7 +68,8 @@ test('admin: login -> users -> reset password -> temp password logs in', async (
   const tempInput = page.locator('#temp-pw');
   await expect(tempInput).toBeVisible();
   const tempPassword = await tempInput.inputValue();
-  expect(tempPassword.length).toBe(16);
+  // A student's temporary password is their roll number.
+  expect(tempPassword).toBe('1RV23CS099');
   await page.getByRole('button', { name: 'Done' }).click();
 
   // The temporary password logs the user in (first sign-in flow).

@@ -134,7 +134,8 @@ def test_admin_journey_login_overview_reset_password(client):
     resp = client.post("/api/v1/admin/users/1RV23CS014/reset-password", headers=headers)
     assert resp.status_code == 200, resp.text
     temp = resp.json()["temporaryPassword"]
-    assert len(temp) == 16
+    # The initial password for a student is their roll number.
+    assert temp == "1RV23CS014"
     resp = client.post("/api/v1/auth/login", json={"email": STUDENT_EMAIL, "password": temp})
     assert resp.status_code == 200, resp.text
     assert resp.json()["user"]["must_change_password"] is True

@@ -316,6 +316,24 @@ class AdminUserRoleUpdate(BaseModel):
     role: Literal["student", "mentor", "department_head", "admin"]
 
 
+def _initial_temp_password(user: dict[str, Any]) -> str:
+    """Initial (temporary) password for an account.
+
+    Students sign in with their roll number — the user id exactly as
+    stored (e.g. ``1RV23CS014``). Mentors and department heads sign in
+    with their full name exactly as stored (e.g. ``Prof. Vikramaditya
+    Rao``), which is also accepted as their username at login. These
+    are INITIAL credentials only: ``must_change_password`` forces a
+    change on first sign-in. Admins keep a random temporary password
+    (their login name is a plain name, not a credential).
+    """
+    if user.get("role") == "student":
+        return user["id"]
+    if user.get("role") in ("mentor", "department_head"):
+        return user["name"]
+    return _generate_temp_password()
+
+
 @router.post("/admin/users/{user_id}/reset-password")
 def reset_user_password(
     user_id: str,
@@ -323,16 +341,19 @@ def reset_user_password(
 ) -> dict[str, Any]:
     """Admin password reset (FR-AUTH-05).
 
-    Sets a random 16-char temporary password, forces a change on next
-    login, and revokes the user's existing sessions. The temporary
-    password is returned ONLY in this admin-only response — the admin
-    must share it with the user out of band; it is never logged.
+    Sets the account's initial temporary password (the roll number for
+    students, the full name for mentors and department heads, a random
+    password for admins — see ``_initial_temp_password``), forces a
+    change on next login, and revokes the user's existing sessions. The
+    temporary password is returned ONLY in this admin-only response —
+    the admin must share it with the user out of band; it is never
+    logged.
     """
     user = store.users_by_id.get(user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    temp_password = _generate_temp_password()
-    user["password_hash"] = hash_password(temp_password)
+    issued = _initial_temp_password(user)
+    user["password_hash"] = hash_password(issued)
     user["must_change_password"] = True
     revoke_all_tokens_for_user(user_id)
     store.log_audit(
@@ -343,8 +364,135 @@ def reset_user_password(
     )
     return {
         "user_id": user_id,
-        "temporaryPassword": temp_password,
+        "temporaryPassword": issued,
         "must_change_password": True,
+    }
+
+
+class BulkResetPasswordRequest(BaseModel):
+    """Bulk temporary-password reset (FR-AUTH-05).
+
+    ``role``/``dept``/``year`` narrow the selection; omitted fields mean
+    "all". Admins are never reset, even when the filters would match them,
+    and inactive accounts are skipped. ``limit``/``offset`` page through
+    the matched set in batches (default 100, max 100).
+    """
+
+    role: Literal["student", "mentor", "department_head"] | None = None
+    dept: str | None = None
+    year: int | None = Field(None, ge=1, le=4)
+    dry_run: bool = False
+    limit: int = Field(100, ge=1, le=100)
+    offset: int = Field(0, ge=0)
+
+
+def _bulk_reset_selection(
+    payload: BulkResetPasswordRequest,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Users matching the filters, minus admins and inactive accounts.
+
+    Returns ``(matched, skipped)`` where ``skipped`` counts the admin and
+    inactive accounts the filters would otherwise have matched (an
+    inactive admin counts as admin). Year is resolved from the student
+    record — user rows carry no year — so a student without a student
+    record has no year and never matches a year filter. Selection is
+    sorted by id so ``limit``/``offset`` batches are stable across calls.
+    """
+    student_year = {s["id"]: s.get("year") for s in store.students}
+    matched: list[dict[str, Any]] = []
+    skipped = {"admin": 0, "inactive": 0}
+    for user in store.users_by_id.values():
+        if payload.role is not None and user.get("role") != payload.role:
+            continue
+        if payload.dept is not None and (user.get("dept") or "") != payload.dept:
+            continue
+        if payload.year is not None and (
+            user.get("role") != "student" or student_year.get(user["id"]) != payload.year
+        ):
+            continue
+        if user.get("role") == "admin":
+            skipped["admin"] += 1
+            continue
+        if not user.get("is_active", True):
+            skipped["inactive"] += 1
+            continue
+        matched.append(user)
+    matched.sort(key=lambda u: u["id"])
+    return matched, skipped
+
+
+@router.post("/admin/users/bulk-reset-password")
+def bulk_reset_passwords(
+    payload: BulkResetPasswordRequest,
+    current_user: dict[str, Any] = Depends(require_role("admin")),
+) -> dict[str, Any]:
+    """Reset temporary passwords for many users at once (FR-AUTH-05).
+
+    One HTTP call resets at most ``limit`` accounts (default 100): hashing
+    one password costs ~50ms, so resetting all 1,132 students in a single
+    request would time out on Render free. The admin pages through with
+    ``limit``/``offset``; selection is sorted by id, so batches never
+    overlap or skip anyone. Each account gets its initial temporary
+    password — the roll number for students, the full name for mentors
+    and department heads (see ``_initial_temp_password``) — plus
+    ``must_change_password``, and its sessions are revoked — same
+    semantics as the single reset. Exactly one audit entry is written
+    per (non-dry-run) call and it never contains a temporary password.
+    The passwords are returned ONLY in this admin-only response — the
+    admin must download and share them out of band; they are never
+    written to a server file or logged.
+    """
+    matched, skipped = _bulk_reset_selection(payload)
+    if not matched:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No users match the selected filters",
+        )
+    if payload.dry_run:
+        # A preview changes nothing and writes no audit entry.
+        return {
+            "matched": len(matched),
+            "skipped": skipped,
+            "total": len(matched),
+            "reset": [],
+            "dry_run": True,
+        }
+    batch = matched[payload.offset : payload.offset + payload.limit]
+    reset: list[dict[str, Any]] = []
+    for user in batch:
+        issued = _initial_temp_password(user)
+        user["password_hash"] = hash_password(issued)
+        user["must_change_password"] = True
+        revoke_all_tokens_for_user(user["id"])
+        reset.append(
+            {
+                "id": user["id"],
+                "name": user["name"],
+                "email": user["email"],
+                "role": user["role"],
+                "dept": user.get("dept", ""),
+                "temporary_password": issued,
+            }
+        )
+    filters = (
+        f"role={payload.role or 'all'}, dept={payload.dept or 'all'}, "
+        f"year={payload.year or 'all'}, offset={payload.offset}, limit={payload.limit}"
+    )
+    store.log_audit(
+        current_user["name"],
+        "bulk_reset_password",
+        "All",
+        f"Bulk password reset for {len(reset)} user(s) ({filters}; {len(matched)} matched)",
+    )
+    store.save_to_db()
+    return {
+        "matched": len(matched),
+        "skipped": skipped,
+        "total": len(matched),
+        "reset": reset,
+        "dry_run": False,
+        "offset": payload.offset,
+        "limit": payload.limit,
     }
 
 

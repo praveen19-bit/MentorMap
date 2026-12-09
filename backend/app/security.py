@@ -179,6 +179,13 @@ RATE_LIMIT_PURGE_DEMO_DATA = (
     int(os.getenv("RATE_LIMIT_PURGE_DEMO_DATA_MAX", "5")),
     int(os.getenv("RATE_LIMIT_PURGE_DEMO_DATA_WINDOW_S", "60")),
 )
+# Bulk password reset (admin users): the admin pages through in batches
+# of up to 100, so a full run over 1,132 students is ~12 calls. 30/min
+# leaves room for that plus previews while still capping abuse.
+RATE_LIMIT_BULK_RESET_PASSWORD = (
+    int(os.getenv("RATE_LIMIT_BULK_RESET_PASSWORD_MAX", "30")),
+    int(os.getenv("RATE_LIMIT_BULK_RESET_PASSWORD_WINDOW_S", "60")),
+)
 
 #: Login lockout: failed attempts per (client IP, normalised email).
 LOGIN_LOCKOUT_MAX_ATTEMPTS = int(os.getenv("LOGIN_LOCKOUT_MAX_ATTEMPTS", "5"))
