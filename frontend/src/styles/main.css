@@ -125,13 +125,14 @@
 *::-webkit-scrollbar-thumb { background: var(--track); border-radius: 8px }
 *::-webkit-scrollbar-track { background: transparent }
 * { scrollbar-width: thin; scrollbar-color: var(--track) transparent }
-html { -webkit-text-size-adjust: 100%; overflow-x: clip }
+html { -webkit-text-size-adjust: 100%; overflow-x: clip; scroll-padding-block-start: 140px }
+@media (min-width: 760px) { html { scroll-padding-block-start: 96px } }
 img { max-width: 100%; height: auto }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0 }
 body {
   font: 400 var(--fs-14)/1.5 var(--font-body); color: var(--ink);
   background: linear-gradient(180deg, var(--bg1), var(--bg2)) fixed;
-  min-height: 100vh; padding: var(--sp-4) var(--sp-4) 36px; overflow-x: clip;
+  min-height: 100dvh; padding: var(--sp-4) var(--sp-4) 36px; overflow-x: clip;
   transition: background 0.3s ease, color 0.2s ease; -webkit-font-smoothing: antialiased;
 }
 body.is-auth { padding: 20px }
@@ -139,13 +140,14 @@ body.is-auth { padding: 20px }
 body:not(.is-auth) #shell { display: flex; flex-direction: column; min-height: calc(100vh - 60px) }
 body:not(.is-auth) #app { flex: 1; padding-bottom: 28px }
 button, input, select, textarea { font: inherit; color: inherit }
-button { cursor: pointer; border: 0; background: none }
-a { color: inherit }
+button { cursor: pointer; border: 0; background: none; -webkit-tap-highlight-color: transparent }
+a { color: inherit; -webkit-tap-highlight-color: transparent }
 /* Focus must be visible on glass in both themes: dark-green ring on light,
    lime ring on dark. */
 :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; border-radius: 12px }
 .ic { width: 18px; height: 18px; flex: none }
-h1, h2, h3, .logo, .big { font-family: var(--font-display); letter-spacing: -0.015em }
+h1, h2, h3, .logo, .big { font-family: var(--font-display); letter-spacing: -0.015em; overflow-wrap: break-word; min-width: 0 }
+h1, h2, h3 { text-wrap: balance }
 
 /* ============ ambient background: small, slow, soft (no full-page blobs) ============ */
 .bgfx { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none }
@@ -241,7 +243,7 @@ h1 br { display: none }
 .sp { display: none }
 .stat { display: flex; align-items: center; gap: 10px; flex: 1 1 150px; min-width: 0 }
 .stat .rb { width: 46px; height: 46px }
-.stat b { font-size: 20px; font-weight: 500; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap }
+.stat b { font-size: 20px; font-weight: 500; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums }
 .stat div > span { color: var(--mut); font-size: 13px; display: block; max-width: 190px; line-height: 1.25 }
 .pill { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); background: var(--coral); color: var(--ink-on-lime); min-height: 20px; display: inline-flex; align-items: center }
 .pill.b { background: var(--blue) }
@@ -249,7 +251,7 @@ h1 br { display: none }
 
 /* ============ cards & layout grids ============ */
 .card {
-  border-radius: var(--radius-lg, var(--r-lg)); padding: var(--sp-4); min-width: 0; overflow-wrap: anywhere;
+  border-radius: var(--radius-lg, var(--r-lg)); padding: var(--sp-4); min-width: 0; overflow-wrap: break-word;
   animation: fadeUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
 }
@@ -285,7 +287,7 @@ h1 br { display: none }
   white-space: nowrap; transition: filter 0.18s, transform 0.15s, box-shadow 0.18s, background 0.18s;
 }
 .btn:hover { filter: brightness(0.96); transform: translateY(-1px) }
-.btn:active { transform: translateY(1px) }
+.btn:active { transform: scale(0.96) }
 .btn.s { min-height: 40px; padding: 8px 16px; font-size: 13px }
 .btn.lg { min-height: 48px; padding: 12px 26px; font-size: 15px }
 .btn.g { background: var(--glass-bg-strong); color: var(--ink); box-shadow: inset 0 1px 0 var(--glass-hi); border: 1px solid var(--bd) }
@@ -392,7 +394,8 @@ h1 br { display: none }
 /* 16px inputs everywhere (no iOS zoom), 44px minimum height. */
 .inp, select.inp, textarea.inp { display: block; width: 100%; margin-top: 6px; min-height: 44px; padding: 12px 15px; border-radius: var(--r-md); border: 1px solid var(--track); background: var(--card2); outline: 0; font-size: 16px; transition: border-color 0.18s, background 0.18s, box-shadow 0.18s }
 .inp:focus, select.inp:focus, textarea.inp:focus { border-color: var(--ink); background: var(--surface); box-shadow: 0 0 0 3px var(--track) }
-select.inp { -webkit-appearance: none; -moz-appearance: none; appearance: none; padding-right: 38px; line-height: 1.3; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23585E5D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center }
+select.inp { -webkit-appearance: none; -moz-appearance: none; appearance: none; height: 46px; max-height: 48px; padding: 10px 38px 10px 14px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23585E5D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center }
+select.inp::picker-icon { display: none }
 select.inp::-ms-expand { display: none }
 input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--ink); cursor: pointer; flex: none }
 .dd { position: relative; display: inline-block; max-width: 100% }
@@ -402,7 +405,7 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--ink); cu
 .dd-btn .chev { width: 15px; height: 15px; opacity: 0.7; transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) }
 .dd.open .dd-btn { background: var(--surface); color: var(--ink); border-color: var(--bd); box-shadow: var(--sh-card) }
 .dd.open .dd-btn .chev { transform: rotate(180deg); opacity: 1 }
-.dd-menu { position: absolute; top: calc(100% + 8px); left: 0; min-width: 210px; max-width: min(300px, 90vw); max-height: 260px; overflow-y: auto; border-radius: var(--r-lg); padding: 6px; box-shadow: var(--sh-modal); z-index: var(--z-dd); display: none; animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) }
+.dd-menu { position: absolute; top: calc(100% + 8px); left: 0; min-width: 210px; max-width: min(300px, calc(100vw - 24px)); max-height: 260px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-lg); padding: 6px; box-shadow: var(--sh-modal); z-index: var(--z-dd); display: none; animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) }
 .dd.open .dd-menu { display: block }
 .dd-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 40px; padding: 9px 12px; border-radius: var(--r-sm); font-size: 14px; font-weight: 500; text-align: left; color: var(--ink); transition: background 0.15s, transform 0.12s }
 .dd-opt:hover { background: var(--track) }
@@ -431,7 +434,7 @@ label.lbl .inp { margin-top: 6px }
 .danger-text { color: var(--danger) }
 
 /* ============ overlays: one z-index scale, .pop is always fixed ============ */
-.pop { position: fixed; border-radius: var(--r-lg); padding: 14px; z-index: var(--z-pop); min-width: 260px; max-height: 70vh; overflow: auto; color: var(--ink); animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) }
+.pop { position: fixed; border-radius: var(--r-lg); padding: 14px; z-index: var(--z-pop); min-width: 260px; max-height: 70vh; overflow: auto; overscroll-behavior: contain; color: var(--ink); animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) }
 .pop .mi { display: flex; gap: 12px; align-items: center; padding: 11px 10px; border-radius: var(--r-sm); width: 100%; text-align: left; transition: background 0.15s }
 .pop .mi:hover { background: var(--track) }
 .pop hr { border: 0; border-top: 1px solid var(--track); margin: 6px 0 }
@@ -440,15 +443,15 @@ label.lbl .inp { margin-top: 6px }
 .pop .nt small { display: block; font-weight: 400; color: var(--mut) }
 .pop-head { padding: 6px 10px }
 .scrim { position: fixed; inset: 0; background: rgba(40, 46, 50, 0.4); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); z-index: var(--z-scrim); display: grid; align-items: end; justify-items: center; animation: fadeIn 0.2s ease }
-.mod { width: 100%; border-radius: var(--r-xl) var(--r-xl) 0 0; padding: 22px 18px calc(22px + env(safe-area-inset-bottom, 0px)); max-height: 92vh; overflow: auto; position: relative; animation: up 0.28s cubic-bezier(0.22, 1, 0.36, 1) }
+.mod { width: 100%; border-radius: var(--r-xl) var(--r-xl) 0 0; padding: 22px 18px calc(22px + env(safe-area-inset-bottom, 0px)); max-height: 90dvh; overflow: auto; overscroll-behavior: contain; position: relative; animation: up 0.28s cubic-bezier(0.22, 1, 0.36, 1) }
 .mod h2 { font-size: 20px; font-weight: 600; padding-right: 50px }
 .mod > p { color: var(--mut); margin: 2px 0 14px; font-size: 14px; padding-right: 46px }
 .mod .x { position: absolute; top: 16px; right: 16px }
-.stu-pick-list { max-height: 220px; overflow-y: auto; padding: 4px 2px }
+.stu-pick-list { max-height: 220px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 2px }
 .fl { display: grid; grid-template-columns: 1fr; gap: 12px }
 .fl .f { grid-column: 1 / -1 }
 .fa { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px }
-.drawer { position: fixed; left: 8px; right: 8px; top: 8px; bottom: 8px; border-radius: var(--r-xl); padding: 22px 18px; z-index: var(--z-drawer); overflow: auto; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35); animation: sl 0.3s cubic-bezier(0.22, 1, 0.36, 1) }
+.drawer { position: fixed; left: 8px; right: 8px; top: 8px; bottom: 8px; border-radius: var(--r-xl); padding: 22px 18px; z-index: var(--z-drawer); overflow: auto; overscroll-behavior: contain; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35); animation: sl 0.3s cubic-bezier(0.22, 1, 0.36, 1) }
 .drawer-x { position: absolute; right: 22px; top: 22px }
 .drawer-sub { margin: 6px 0 14px; color: var(--mut); font-size: 14px }
 .toast { position: fixed; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); max-width: calc(100% - 28px); padding: 10px 12px 10px 18px; border-radius: var(--r-pill); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); display: flex; align-items: center; gap: 12px; z-index: var(--z-toast); font-weight: 500; animation: up 0.24s cubic-bezier(0.22, 1, 0.36, 1) }
@@ -470,11 +473,11 @@ kbd { font: 600 12px var(--font-body); background: var(--track); padding: 2px 8p
 /* quick actions (profile section): clean glass list rows, icon + label + chevron */
 .qa-grid { display: grid; gap: 8px }
 .qa { display: flex; gap: 12px; align-items: center; text-align: left; width: 100%; padding: 12px; border-radius: var(--r-md); min-height: 56px; transition: transform 0.15s, background 0.15s, box-shadow 0.15s }
-.qa:hover { background: var(--chip); transform: translateY(-1px); box-shadow: inset 0 1px 0 var(--glass-hi), var(--sh-glass) }
+@media (hover: hover) { .qa:hover { background: var(--chip); transform: translateY(-1px); box-shadow: inset 0 1px 0 var(--glass-hi), var(--sh-glass) } }
 .qa .rb { width: 44px; height: 44px; flex: none }
 .qa b { display: block; font-size: 14px; font-weight: 600 }
 .qa span { display: block; font-size: 13px; color: var(--mut); margin-top: 2px }
-.qa .ic { margin-left: auto; color: var(--mut); flex: none }
+.qa > .ic { margin-left: auto; color: var(--mut); flex: none }
 
 /* ---- landing / hero: glass hero + SVG turbulence refraction (hero only) ----
    The refractive layer is #land::before: a soft lime/sky/coral wash distorted
@@ -632,7 +635,7 @@ kbd { font: 600 12px var(--font-body); background: var(--track); padding: 2px 8p
   .logo i { width: 34px; height: 34px }
   .acts { gap: 6px }
   .nav { padding: 3px; border-radius: 18px; justify-content: center; flex-wrap: wrap; overflow: visible }
-  .nav button, .nav a { padding: 7px 11px; font-size: 13px; min-height: 38px }
+  .nav button, .nav a { padding: 8px 12px; font-size: 13.5px; min-height: 44px }
   /* title + stats: smaller heading, stats in a clean 2-col grid, no cramped pills */
   .top { margin: 14px 0 12px; gap: 12px }
   h1 { font-size: 28px }
@@ -682,11 +685,11 @@ kbd { font: 600 12px var(--font-body); background: var(--track); padding: 2px 8p
   /* no bottom bar on mobile — quick actions live in the profile section instead */
   .rail { display: none }
   /* modal actions: buttons share the row and wrap instead of overflowing */
-  .mod { padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px)); max-height: 88vh }
+  .mod { padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px)); max-height: 90dvh }
   .fa { flex-wrap: wrap }
   .fa .btn { flex: 1 1 140px }
   /* popover + toast: full-width, text never clipped */
-  .pop { max-width: calc(100vw - 24px); min-width: 0 }
+  .pop { max-width: calc(100% - 24px); min-width: 0 }
   .toast { width: calc(100% - 28px); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); justify-content: space-between }
   .toast span { flex: 1; min-width: 0 }
   .toast button { flex: none }
