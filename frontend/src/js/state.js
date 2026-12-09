@@ -53,17 +53,6 @@ export function stPill(st){
 export function dd(label,value,opts,onSelect){
   return `<div class="dd"><button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false">${label?`<span class="mut">${esc(label)}:</span> `:''}<b>${esc(value)}</b><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><div class="dd-menu" role="listbox">${opts.map(o=>{const v=typeof o==='object'?o.v:o,t=typeof o==='object'?o.t:o;return `<button type="button" class="dd-opt ${v===value||t===value?'on':''}" onclick="${onSelect}('${esc(v)}')"><span>${esc(t)}</span>${v===value||t===value?'<span>✓</span>':''}</button>`;}).join('')}</div></div>`;
 }
-export function stateControls(key){
-  const cur=S.uiState[key]||'data';
-  return `<div class="seg" data-ui="${key}">${['data','empty','loading','error'].map(v=>`<button class="${cur===v?'on':''}" onclick="S.uiState['${key}']='${v}';render()">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>`;
-}
-export function renderStateWrap(key,fn){
-  const st=S.uiState[key]||'data';
-  if(st==='loading') return `<div class="card stack loading-state"><div class="loader-spin"></div><div class="skel skel-45"></div><div class="skel skel-75"></div><div class="skel skel-60"></div></div>`;
-  if(st==='empty') return `<div class="card empty"><b>No records found</b><p class="mut sm">Try clearing filters or adding a new item.</p><button class="btn s" onclick="S.uiState['${key}']='data';render()">Reset view</button></div>`;
-  if(st==='error') return `<div class="card empty"><b class="err-text">Unable to load data</b><p class="mut sm">A temporary error occurred while syncing.</p><button class="btn s" onclick="S.uiState['${key}']='data';render()">Retry</button></div>`;
-  return fn();
-}
 
 /* ==================== STATE & INDIAN COLLEGE DATA ==================== */
 export const S={
@@ -75,7 +64,6 @@ export const S={
   route:'home',
   subView:null,
   search:'',
-  uiState:{},
   studentTicketFilter:'All',
   resourceCat:'All',
   resourceStage:'All',

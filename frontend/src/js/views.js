@@ -1,7 +1,7 @@
 /* All views: auth, student / mentor / admin / HOD renderers, shell &
    navigation, and the global event wiring. Moved verbatim from
    frontend/index.html (lines 876-1613). */
-import { S, $, $$, esc, ic, av, ini, rb, stat, hdr, ring, stPill, dd, stateControls, renderStateWrap } from './state.js';
+import { S, $, $$, esc, ic, av, ini, rb, stat, hdr, ring, stPill, dd } from './state.js';
 import { api, signInAs, hydrateWorkspace } from './api.js';
 import { say, closeAll, pop, modal, theme, exportCsv, palette } from './components.js';
 
@@ -191,8 +191,8 @@ export function renderStudentTasks(){
     </div>`;
   }
   const list=S.tasks.filter(t=>t.teamId===(tm&&tm.id));
-  return hdr('Team<br>Tasks',stat('task',list.length,'Total tasks')+stat('bolt',list.filter(t=>t.status==='Overdue').length,'Overdue'),stateControls('st_tasks'))+
-  renderStateWrap('st_tasks',()=>`<div class="grid2">${list.map(t=>`<article class="card stack clickable" onclick="S.subView={type:'task',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · Due ${esc(t.due)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3><div class="progress"><i style="width:${t.progress}%"></i></div><div class="row bt sm mut"><span>${t.progress}% complete</span><span>Open detail →</span></div></article>`).join('')}</div>`);
+  return hdr('Team<br>Tasks',stat('task',list.length,'Total tasks')+stat('bolt',list.filter(t=>t.status==='Overdue').length,'Overdue'))+
+  `<div class="grid2">${list.map(t=>`<article class="card stack clickable" onclick="S.subView={type:'task',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · Due ${esc(t.due)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3><div class="progress"><i style="width:${t.progress}%"></i></div><div class="row bt sm mut"><span>${t.progress}% complete</span><span>Open detail →</span></div></article>`).join('')}</div>`;
 }
 
 export function renderStudentTickets(){
@@ -218,8 +218,8 @@ export function renderStudentTickets(){
   const sts=['All','Open','In progress','Escalated','Resolved','Closed'];
   const list=S.tickets.filter(t=>t.teamId===(tm&&tm.id)&&(S.studentTicketFilter==='All'||t.status===S.studentTicketFilter));
   return hdr('Support<br>Tickets',stat('bolt',list.length,'Matching tickets'),`<button class="btn" onclick="openCreateTicketModal()">${ic('plus')}Create ticket</button>`)+
-  `<div class="tb"><div class="seg w">${sts.map(s=>`<button class="${S.studentTicketFilter===s?'on':''}" onclick="S.studentTicketFilter='${s}';render()">${s}</button>`).join('')}</div><span class="sp"></span>${stateControls('st_tck')}</div>`+
-  renderStateWrap('st_tck',()=>`<div class="grid2">${list.map(t=>`<article class="card stack clickable" onclick="S.subView={type:'ticket',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · ${esc(t.category)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3><div class="mut sm">Priority: ${esc(t.priority)}</div></article>`).join('')||'<div class="card empty">No tickets in this status.</div>'}</div>`);
+  `<div class="tb"><div class="seg w">${sts.map(s=>`<button class="${S.studentTicketFilter===s?'on':''}" onclick="S.studentTicketFilter='${s}';render()">${s}</button>`).join('')}</div></div>`+
+  `<div class="grid2">${list.map(t=>`<article class="card stack clickable" onclick="S.subView={type:'ticket',id:'${t.id}'};render()"><div class="row bt"><span class="mut sm">${esc(t.id)} · ${esc(t.category)}</span>${stPill(t.status)}</div><h3 class="title-sm">${esc(t.title)}</h3><div class="mut sm">Priority: ${esc(t.priority)}</div></article>`).join('')||'<div class="card empty">No tickets in this status.</div>'}</div>`;
 }
 export function openCreateTicketModal(){
   if(!myTeam()){say('You are not assigned to a team yet — ask your mentor or admin to assign you.');return;}
@@ -349,8 +349,8 @@ export function renderMentorTeams(){
       ${tab==='repository'?`<div>GitHub: <a href="${esc(tm.github)}" target="_blank">${esc(tm.github)}</a></div><div>Submission: ${stPill(tm.submission.status)}</div>`:''}
     </section></div>`;
   }
-  return hdr('My<br>Teams',stat('users',teams.length,'Assigned teams'),stateControls('mnt_teams'))+
-  renderStateWrap('mnt_teams',()=>`<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>${teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Dept">${esc(t.dept)}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};render()">Open</button></td></tr>`).join('')}</table></section>`);
+  return hdr('My<br>Teams',stat('users',teams.length,'Assigned teams'))+
+  `<section class="card wrap"><table class="tt"><tr><th>Team</th><th>Dept</th><th>Milestone</th><th>Progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>${teams.map(t=>`<tr class="h"><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Dept">${esc(t.dept)}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)}</td><td data-label="Actions" class="r"><button class="btn s g" onclick="S.subView={type:'mteam',id:'${t.id}',tab:'members'};render()">Open</button></td></tr>`).join('')}</table></section>`;
 }
 export function openTicketCommentModal(tid){
   modal('Comment on '+tid,'',`<form class="stack" onsubmit="event.preventDefault();api('/tickets/${esc(tid)}/comments',{method:'POST',body:JSON.stringify({text:this.c.value})}).then(u=>{Object.assign(S.tickets.find(i=>i.id==='${esc(tid)}'),u);closeAll();say('Comment posted');render()}).catch(e=>say(e.message))"><textarea name="c" class="inp" required placeholder="Write a comment for the team..."></textarea><div class="fa"><button class="btn" type="submit">Post</button></div></form>`);
@@ -412,8 +412,8 @@ export function renderAdminStudents(){
   const yrLabel=S.adminStudentYear==='All'?'All years':'Year '+S.adminStudentYear;
   if(S.adminStudents===null) loadAdminStudents();
   return hdr('Student<br>Directory',stat('users',S.adminStudentsTotal,'Students'),`<button class="btn g" onclick="openImportModal()">${ic('up')}Import CSV</button><button class="btn g" onclick="exportCsv('students')">${ic('dl')}Export</button><button class="btn" onclick="openAddStudentModal()">${ic('plus')}Add student</button>`)+
-  `<div class="tb"><label class="srch">${ic('search')}<input id="adm-search" type="search" placeholder="Search name or ID…" value="${esc(S.search)}" oninput="onAdminStudentSearch(this.value)"></label>${dd('Dept',S.adminStudentDept,depts,'setAdmDept')}${dd('Year',yrLabel,years,'setAdmYear')}<span class="sp"></span>${stateControls('adm_stu')}</div>`+
-  renderStateWrap('adm_stu',()=>`<div id="adm-student-list">${renderAdminStudentList()}</div>`);
+  `<div class="tb"><label class="srch">${ic('search')}<input id="adm-search" type="search" placeholder="Search name or ID…" value="${esc(S.search)}" oninput="onAdminStudentSearch(this.value)"></label>${dd('Dept',S.adminStudentDept,depts,'setAdmDept')}${dd('Year',yrLabel,years,'setAdmYear')}</div>`+
+  `<div id="adm-student-list">${renderAdminStudentList()}</div>`;
 }
 export function openAddStudentModal(editId){
   const s=editId?S.students.find(x=>x.id===editId):{id:'',name:'',email:'',phone:'',dept:(S.departments[0]?.id||'IT'),year:1,section:'A'};
