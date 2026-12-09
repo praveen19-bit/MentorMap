@@ -1,0 +1,5 @@
+# Test / lint dependencies — NOT needed at runtime on Render.
+# CI installs these on top of backend/requirements.txt.
+pytest==8.3.2
+httpx==0.27.2
+ruff==0.6.9

@@ -5,6 +5,22 @@ services:
     plan: free
     buildCommand: pip install -r backend/requirements.txt
     startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     envVars:
       - key: ENVIRONMENT
         value: production
+      # sync: false = Render prompts for the value in the dashboard and
+      # stores it as a secret; the value is never committed to git.
+      # Generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+      # The app now refuses to start in production without this.
+      - key: SECRET_KEY
+        sync: false
+      # Neon PostgreSQL URL (provision a Neon database first). Without
+      # this the app falls back to SQLite on Render's ephemeral disk and
+      # all data is lost on redeploy/restart.
+      - key: DATABASE_URL
+        sync: false
+      # Explicit frontend origin only, e.g. https://mentormap.onrender.com
+      # The app now refuses to start in production with "*".
+      - key: CORS_ORIGINS
+        value: https://mentormap.onrender.com

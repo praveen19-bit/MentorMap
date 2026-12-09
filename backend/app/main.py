@@ -1,31 +1,195 @@
 """FastAPI application entrypoint for Mobile Development Coordination Portal (MDCP)."""
 from __future__ import annotations
 
+import json
+import logging
+import time
+import uuid
 from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import settings
 from .routers import admin, auth, mentors, problems, resources, students, submissions, tasks, teams, tickets
-from .security import get_current_user, visible_team_ids
+from .security import (
+    RATE_LIMIT_CSV_IMPORT_CONFIRM,
+    RATE_LIMIT_CSV_IMPORT_PREVIEW,
+    RATE_LIMIT_UPLOAD,
+    check_path_rate_limit,
+    get_client_ip,
+    get_current_user,
+    limiter,
+    visible_team_ids,
+)
 from .store import store
+
+# ---------------------------------------------------------------------------
+# Structured (JSON-ish) logging
+# ---------------------------------------------------------------------------
+
+
+class _JsonFormatter(logging.Formatter):
+    """One JSON object per log line: timestamp, level, logger, message,
+    plus any extra fields passed via ``extra={}``."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry: dict[str, Any] = {
+            "ts": self.formatTime(record, "%Y-%m-%dT%H:%M:%S%z"),
+            "level": record.levelname,
+            "logger": record.name,
+            "msg": record.getMessage(),
+        }
+        for key in ("request_id", "method", "path", "status", "duration_ms", "client_ip"):
+            if hasattr(record, key):
+                entry[key] = getattr(record, key)
+        if record.exc_info:
+            entry["exc"] = self.formatException(record.exc_info)
+        return json.dumps(entry, default=str)
+
+
+_handler = logging.StreamHandler()
+_handler.setFormatter(_JsonFormatter())
+_root_logger = logging.getLogger()
+_root_logger.handlers = [_handler]
+_root_logger.setLevel(logging.INFO)
+logger = logging.getLogger("mentormap")
 
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
     description="Coordinates 1,000+ college students in teams of 4 with mentors, department heads, and admin.",
+    # Interactive docs expose every endpoint/schema; disable them in prod.
+    docs_url=None if settings.environment == "production" else "/docs",
+    redoc_url=None if settings.environment == "production" else "/redoc",
+    openapi_url=None if settings.environment == "production" else "/openapi.json",
 )
 
+# slowapi: the shared limiter lives in security.py; auth endpoints carry
+# @limiter.limit(...) decorators. Register the middleware + handler here.
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+_allowed_origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
-    allow_credentials=True,
+    allow_origins=_allowed_origins,
+    # Credentialed requests with a "*" origin are rejected by browsers
+    # anyway; only send credentials for an explicit allow-list.
+    allow_credentials="*" not in _allowed_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Security headers (audit 3.14).
+
+    CSP is deliberately not ``default-src 'none'``: the legacy frontend
+    is a single HTML file with inline scripts/styles and Google Fonts,
+    so ``'unsafe-inline'`` is required until it is rebuilt. The headers
+    that do real work here are ``frame-ancestors 'none'`` /
+    ``X-Frame-Options: DENY`` (clickjacking), ``nosniff`` (content
+    sniffing — matters for user uploads), and HSTS in production only
+    (never send HSTS from a local dev server).
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        csp = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data:; connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        )
+        response.headers["Content-Security-Policy"] = csp
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if settings.environment == "production":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
+
+
+class RequestIdMiddleware(BaseHTTPMiddleware):
+    """Assign/echo ``X-Request-ID`` and log one JSON line per request."""
+
+    async def dispatch(self, request: Request, call_next):
+        request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+        request.state.request_id = request_id
+        start = time.monotonic()
+        response = await call_next(request)
+        duration_ms = round((time.monotonic() - start) * 1000, 1)
+        response.headers["X-Request-ID"] = request_id
+        logger.info(
+            "%s %s -> %s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+                "duration_ms": duration_ms,
+                "client_ip": get_client_ip(request),
+            },
+        )
+        return response
+
+
+# Rate limits for the heavy endpoints whose routers this workstream may
+# not edit (CSV import in students.py, uploads in admin.py). slowapi
+# decorators cannot be added to them from here, so a small sliding-window
+# check (security.check_path_rate_limit, same in-memory approach as the
+# login lockout) runs in middleware instead. The coordinator may replace
+# this with @limiter.limit decorators in those routers — same limits,
+# same env vars — and delete this block; do not run both.
+_PATH_LIMITS: tuple[tuple[str, str, tuple[int, int]], ...] = (
+    ("POST", f"{settings.api_prefix}/students/import/preview", RATE_LIMIT_CSV_IMPORT_PREVIEW),
+    ("POST", f"{settings.api_prefix}/students/import/confirm", RATE_LIMIT_CSV_IMPORT_CONFIRM),
+    ("POST", f"{settings.api_prefix}/uploads", RATE_LIMIT_UPLOAD),
+)
+
+
+class PathRateLimitMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        for method, path, (max_requests, window_s) in _PATH_LIMITS:
+            # startswith match so /students/import/confirm/{batch_id} is covered.
+            if request.method == method and (
+                request.url.path == path or request.url.path.startswith(path + "/")
+            ):
+                key = f"{get_client_ip(request)}|{method} {path}"
+                if not check_path_rate_limit(key, max_requests, window_s):
+                    return JSONResponse(
+                        status_code=429,
+                        content={"detail": "Too many requests. Try again later."},
+                        headers={"Retry-After": str(window_s)},
+                    )
+                break
+        return await call_next(request)
+
+
+# add_middleware: the LAST added runs FIRST (outermost). Desired order
+# (outer -> inner): request-id/logging -> path rate limits -> security
+# headers -> gzip -> CORS -> slowapi -> routes.
+from slowapi.middleware import SlowAPIMiddleware  # noqa: E402  (after app creation, keeps imports grouped)
+
+app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(PathRateLimitMiddleware)
+app.add_middleware(RequestIdMiddleware)
 
 
 @app.middleware("http")
@@ -74,7 +238,11 @@ def bootstrap(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[
         mentors_list = [m for m in store.mentors if m["dept"] == dept]
     else:
         students_list = [s for s in store.students if s.get("teamId") in tids]
-        mentors_list = store.mentors
+        # Scope leak fix (audit 1.15): students/mentors used to receive
+        # every mentor in the portal, with emails. Now only the mentors
+        # of the caller's visible teams.
+        _mentor_ids = {t.get("mentorId") for t in store.teams if t["id"] in tids}
+        mentors_list = [m for m in store.mentors if m["id"] in _mentor_ids]
 
     return {
         "students": students_list,

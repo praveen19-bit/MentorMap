@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from ..security import ensure_team_access, get_current_user, require_role, visible_team_ids
-from ..store import store
+from ..store import apply_search, next_id, paginate, store
 
 router = APIRouter(prefix="/teams", tags=["Teams"])
 
@@ -21,10 +21,16 @@ class TeamCreate(BaseModel):
 
 
 @router.get("")
-def list_teams(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+def list_teams(
+    q: str = "",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     tids = visible_team_ids(current_user)
     items = [t for t in store.teams if t["id"] in tids]
-    return {"items": items, "total": len(items)}
+    items = apply_search(items, q, ["id", "name", "dept", "status", "milestone"])
+    return paginate(items, page, page_size)
 
 
 @router.get("/{team_id}")
@@ -52,6 +58,13 @@ def create_team(
 ) -> dict[str, Any]:
     if len(set(payload.student_ids)) != len(payload.student_ids):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Duplicate student IDs in selection")
+    # Validate the referenced mentor, problem statement, and department.
+    if not any(m["id"] == payload.mentorId for m in store.mentors):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Mentor {payload.mentorId} not found")
+    if not any(p["id"] == payload.problemId for p in store.problems):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Problem {payload.problemId} not found")
+    if not any(d["id"] == payload.dept for d in store.departments):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Department {payload.dept} not found")
     for sid in payload.student_ids:
         st = store.get_student(sid)
         if not st:
@@ -62,7 +75,7 @@ def create_team(
                 detail=f"Duplicate member error: Student {sid} is already assigned to team {st['teamId']}",
             )
 
-    tid = f"T-{310 + len(store.teams)}"
+    tid = next_id("T", {t["id"] for t in store.teams})
     team = {
         "id": tid,
         "name": payload.name,
@@ -83,4 +96,7 @@ def create_team(
             st["teamId"] = tid
             st["roleInTeam"] = "Leader" if idx == 0 else "Member"
     store.log_audit(current_user["name"], "create_team", tid, f"Created team {tid} ({payload.name}) with {len(payload.student_ids)} members")
+    store.add_notification(payload.mentorId, f"New team assigned to you: {payload.name} ({tid})")
+    for sid in payload.student_ids:
+        store.add_notification(sid, f"You were added to team {payload.name} ({tid})")
     return team

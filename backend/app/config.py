@@ -25,12 +25,34 @@ def _apply_local_neon_env() -> None:
 _apply_local_neon_env()
 
 
+_DEFAULT_SECRET = "mdcp-dev-secret-key-change-in-production"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(".env", ".env.local", "../.env", "../.env.local"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    # Fail closed in production: the literal default below must never be
+    # the secret a deployed service actually signs tokens with. Render
+    # must provide SECRET_KEY as an env var (see render.yaml).
+    def model_post_init(self, __context) -> None:
+        if self.environment == "production":
+            if not self.secret_key or self.secret_key == _DEFAULT_SECRET:
+                raise ValueError(
+                    "SECRET_KEY must be set to a long random value in production "
+                    "(Render env var); refusing to start with the default secret."
+                )
+            if len(self.secret_key) < 32:
+                raise ValueError("SECRET_KEY must be at least 32 characters in production.")
+            if self.cors_origins.strip() == "*":
+                raise ValueError(
+                    "CORS_ORIGINS must be an explicit origin list in production "
+                    "(e.g. https://your-frontend.onrender.com); '*' with "
+                    "credentials is not allowed."
+                )
 
     app_name: str = "Mobile Development Coordination Portal (MDCP)"
     api_prefix: str = "/api/v1"
@@ -47,6 +69,12 @@ class Settings(BaseSettings):
     s3_access_key_id: str = ""
     s3_secret_access_key: str = ""
     s3_region: str = "auto"
+    # First admin for a fresh production database (see store.load_from_db).
+    # Set both in Render as secrets; the admin is created with
+    # must_change_password=True and must change the password on first login.
+    # If unset, a fresh production DB starts with NO users at all.
+    admin_email: str = ""
+    admin_initial_password: str = ""
 
 
 settings = Settings()
