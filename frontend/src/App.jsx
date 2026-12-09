@@ -1,0 +1,98 @@
+import React from 'react';
+import { AppProvider, useApp } from './context/AppContext.jsx';
+import { AppShell } from './components/AppShell.jsx';
+import { Toast } from './components/ui.jsx';
+import { LandingAndAuth } from './views/LandingAndAuth.jsx';
+import {
+  NotificationsView,
+  ResourcesView,
+  StudentBrief,
+  StudentHome,
+  StudentMore,
+  StudentProfile,
+  StudentSubmissions,
+  StudentTasks,
+  StudentTeam,
+  StudentTickets,
+} from './views/StudentViews.jsx';
+import {
+  DeptHeadOverview,
+  MentorDashboard,
+  MentorSubmissions,
+  MentorTeams,
+  MentorTickets,
+} from './views/MentorAndHodViews.jsx';
+import {
+  AdminContent,
+  AdminMentorsDepts,
+  AdminMonitoring,
+  AdminOverview,
+  AdminProblems,
+  AdminSettings,
+  AdminStudents,
+  AdminSubmissions,
+  AdminTeams,
+  AdminTickets,
+  AdminUsers,
+  ReportsAndAudit,
+  UploadsView,
+} from './views/AdminViews.jsx';
+
+function RouteView() {
+  const { route, user, workspace } = useApp();
+  if (route === 'home') return <StudentHome />;
+  if (route === 'team') return <StudentTeam />;
+  if (route === 'brief') return <StudentBrief />;
+  if (route === 'profile') return <StudentProfile />;
+  if (route === 'tasks') return <StudentTasks />;
+  if (route === 'tickets') return <StudentTickets />;
+  if (route === 'resources') return <ResourcesView canManage={user?.role === 'mentor' || user?.role === 'department_head'} />;
+  if (route === 'submissions') return <StudentSubmissions />;
+  if (route === 'notifications') return <NotificationsView />;
+  if (route === 'more') return <StudentMore />;
+  if (route === 'dashboard') return <MentorDashboard />;
+  if (route === 'mentor_teams') return <MentorTeams />;
+  if (route === 'mentor_tickets') return <MentorTickets />;
+  if (route === 'mentor_submissions') return <MentorSubmissions />;
+  if (route === 'overview') return <AdminOverview />;
+  if (route === 'uploads') return <UploadsView />;
+  if (route === 'adm_students') return <AdminStudents />;
+  if (route === 'adm_users') return <AdminUsers />;
+  if (route === 'adm_mentors') return <AdminMentorsDepts />;
+  if (route === 'adm_teams') return <AdminTeams />;
+  if (route === 'adm_problems') return <AdminProblems />;
+  if (route === 'adm_monitoring') return <AdminMonitoring />;
+  if (route === 'adm_tickets') return <AdminTickets />;
+  if (route === 'adm_content') return <AdminContent />;
+  if (route === 'adm_submissions') return <AdminSubmissions />;
+  if (route === 'adm_reports') return <ReportsAndAudit />;
+  if (route === 'adm_settings') return <AdminSettings />;
+  if (route === 'dept_overview' || route === 'dept_teams') return <DeptHeadOverview />;
+  if (route === 'dept_reports') return <ReportsAndAudit dept={user?.dept || workspace.departments[0]?.id || 'IT'} />;
+  return <StudentHome />;
+}
+
+function RootContent() {
+  const { authMode, user, toast } = useApp();
+  const isApp = authMode === 'app' && !!user;
+  return (
+    <>
+      {isApp ? (
+        <AppShell>
+          <RouteView />
+        </AppShell>
+      ) : (
+        <LandingAndAuth />
+      )}
+      <Toast toast={toast} />
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <RootContent />
+    </AppProvider>
+  );
+}

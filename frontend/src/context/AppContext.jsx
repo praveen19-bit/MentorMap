@@ -1,0 +1,251 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { api, downloadFile, setAuthTokens, setSessionExpiredHandler } from '../lib/api.js';
+
+const AppContext = createContext(null);
+
+const HOME_ROUTE = {
+  student: 'home',
+  mentor: 'dashboard',
+  department_head: 'dept_overview',
+  admin: 'overview',
+};
+
+const ADMIN_ROUTES = new Set([
+  'overview',
+  'adm_users',
+  'adm_students',
+  'adm_mentors',
+  'adm_teams',
+  'adm_problems',
+  'adm_monitoring',
+  'adm_tickets',
+  'adm_content',
+  'adm_submissions',
+  'adm_reports',
+  'adm_settings',
+]);
+
+const INITIAL_WORKSPACE = {
+  settings: { allowedTypes: 'jpg,jpeg,png,pdf,xlsx,csv,apk,aab', maxUploadMb: 10, teamSize: 4 },
+  milestones: [],
+  departments: [],
+  mentors: [],
+  problems: [],
+  students: [],
+  teams: [],
+  tasks: [],
+  tickets: [],
+  resources: [],
+  announcements: [],
+  notifications: [],
+  auditLogs: [],
+};
+
+export function AppProvider({ children }) {
+  const [theme, setThemeState] = useState(() => {
+    try {
+      return localStorage.getItem('mdcp-theme') || 'system';
+    } catch {
+      return 'system';
+    }
+  });
+  const [authMode, setAuthMode] = useState('landing'); // 'landing' | 'login' | 'forgot' | 'first_signin' | 'app'
+  const [user, setUser] = useState(null);
+  const [route, setRoute] = useState('home');
+  const [subView, setSubView] = useState(null);
+  const [workspace, setWorkspace] = useState(INITIAL_WORKSPACE);
+  const [toast, setToast] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [exportIncludePhone, setExportIncludePhone] = useState(false);
+
+  const applyTheme = useCallback((t) => {
+    setThemeState(t);
+    try {
+      localStorage.setItem('mdcp-theme', t);
+    } catch {}
+    const resolved =
+      t === 'system'
+        ? window.matchMedia?.('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light'
+        : t;
+    document.documentElement.dataset.theme = resolved;
+  }, []);
+
+  useEffect(() => {
+    applyTheme(theme);
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq) return;
+    const onChange = () => {
+      if (theme === 'system') applyTheme('system');
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, [theme, applyTheme]);
+
+  const say = useCallback((message, kind) => {
+    const isErr =
+      kind === 'error' ||
+      /\b(not authorized|do not have access|failed|error|invalid|unable|missing|blocked|required|not found|cannot|expired)\b/i.test(
+        String(message || ''),
+      );
+    setToast({ id: Date.now(), message: String(message || ''), isError: isErr });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const hydrateWorkspace = useCallback(async () => {
+    const data = await api('/bootstrap');
+    setWorkspace((prev) => ({ ...prev, ...data }));
+    return data;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await api('/auth/logout', { method: 'POST' });
+    } catch {}
+    setAuthTokens(null, null);
+    setUser(null);
+    setWorkspace(INITIAL_WORKSPACE);
+    setAuthMode('landing');
+    setSubView(null);
+  }, []);
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      setUser(null);
+      setWorkspace(INITIAL_WORKSPACE);
+      setAuthMode('login');
+      say('Session expired — please sign in again', 'error');
+    });
+  }, [say]);
+
+  const signIn = useCallback(
+    async (email, password) => {
+      const res = await api('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password: password || '' }),
+      });
+      setAuthTokens(res.access_token, res.refresh_token);
+      const nextUser = { ...res.user, mustChange: res.user.must_change_password };
+      setUser(nextUser);
+      if (nextUser.mustChange) {
+        setAuthMode('first_signin');
+        return nextUser;
+      }
+      await hydrateWorkspace();
+      setAuthMode('app');
+      setRoute(HOME_ROUTE[nextUser.role] || 'home');
+      setSubView(null);
+      say(`Signed in as ${nextUser.name}`);
+      return nextUser;
+    },
+    [hydrateWorkspace, say],
+  );
+
+  const go = useCallback(
+    (nextRoute, nextSubView = null) => {
+      if (user && ADMIN_ROUTES.has(nextRoute) && user.role !== 'admin') {
+        say('You do not have access to that page', 'error');
+        setRoute(HOME_ROUTE[user.role] || 'home');
+        setSubView(null);
+        return;
+      }
+      setRoute(nextRoute);
+      setSubView(nextSubView);
+      window.scrollTo?.({ top: 0, behavior: 'auto' });
+    },
+    [user, say],
+  );
+
+  const exportCsv = useCallback(
+    async (kind, filters = {}) => {
+      const params = new URLSearchParams();
+      if (exportIncludePhone) params.set('include_phone', 'true');
+      let path;
+      if (kind === 'students') {
+        if ((filters.q || '').trim()) params.set('q', filters.q.trim());
+        if (filters.dept && filters.dept !== 'All') params.set('dept', filters.dept);
+        if (filters.year && filters.year !== 'All') params.set('year', filters.year);
+        path = '/students/export';
+      } else if (kind === 'teams') path = '/reports/teams/export';
+      else if (kind === 'mentors') path = '/admin/export/mentors';
+      else if (kind === 'tickets') path = '/admin/export/tickets';
+      else if (kind === 'submissions') path = '/admin/export/submissions';
+      else {
+        say(`Unknown export: ${kind}`, 'error');
+        return;
+      }
+      const qs = params.toString();
+      try {
+        const name = await downloadFile(path + (qs ? '?' + qs : ''), `mdcp-${kind}.csv`);
+        say(`Exported ${name}`);
+      } catch (err) {
+        say(err.message || 'Export failed', 'error');
+      }
+    },
+    [exportIncludePhone, say],
+  );
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (authMode === 'app') setSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [authMode]);
+
+  const myTeam = user?.teamId ? workspace.teams.find((t) => t.id === user.teamId) || null : null;
+  const myMentor = (t) => (t ? workspace.mentors.find((m) => m.id === t.mentorId) || null : null);
+  const myProblem = (t) => (t ? workspace.problems.find((p) => p.id === t.problemId) || null : null);
+
+  return (
+    <AppContext.Provider
+      value={{
+        theme,
+        setTheme: applyTheme,
+        authMode,
+        setAuthMode,
+        user,
+        setUser,
+        route,
+        subView,
+        setSubView,
+        go,
+        workspace,
+        setWorkspace,
+        hydrateWorkspace,
+        signIn,
+        signOut,
+        toast,
+        say,
+        searchOpen,
+        setSearchOpen,
+        activityOpen,
+        setActivityOpen,
+        exportCsv,
+        exportIncludePhone,
+        setExportIncludePhone,
+        myTeam,
+        myMentor,
+        myProblem,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}

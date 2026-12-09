@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --ink: #13171a;
+  --on: #ffffff;
+  --mut: #4a5353;
+  --lime: #c4ef4f;
+  --lime-deep: #96c424;
+  --ink-on-lime: #13171a;
+  --blue: #5ba8f0;
+  --coral: #f47f5e;
+  --danger: #d9482b;
+  --surface: #ffffff;
+  --surface-muted: #f4f6f2;
+  --bg1: #e5ecf1;
+  --bg2: #f2efea;
+  --border: rgba(19, 23, 26, 0.1);
+  --track: rgba(19, 23, 26, 0.08);
+  --qb: #e3eed0;
+  --dk: #24292c;
+  --font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #f2f4f0;
+  --on: #13171a;
+  --mut: #a9b2ae;
+  --lime: #c4ef4f;
+  --lime-deep: #a8d83a;
+  --ink-on-lime: #13171a;
+  --blue: #7cc4fa;
+  --coral: #ff8a65;
+  --danger: #ff7a59;
+  --surface: #1b2124;
+  --surface-muted: #232b2e;
+  --bg1: #0d1215;
+  --bg2: #131a1d;
+  --border: rgba(255, 255, 255, 0.12);
+  --track: rgba(255, 255, 255, 0.14);
+  --qb: #26311d;
+  --dk: #202629;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  overflow-x: clip;
+  scroll-padding-block-start: 84px;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--bg1), var(--bg2)) fixed;
+  min-height: 100dvh;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+button, a, input, select, textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--lime-deep);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
