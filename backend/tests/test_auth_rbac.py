@@ -13,16 +13,27 @@ from conftest import (
 )
 
 
-def test_reset_password_endpoint_is_gone(client):
-    """POST /auth/reset-password was removed (unauthenticated reset, audit
-    §3.1). Any known email must no longer be resettable without auth."""
+def test_reset_password_endpoint_requires_token(client):
+    """The old POST /auth/reset-password (unauthenticated reset of any
+    account, audit §3.1) is gone: the endpoint now takes a single-use
+    emailed token, not an email. Resetting a known account with no
+    token — or with a fabricated one — must fail, and the password
+    must be unchanged."""
     resp = client.post(
         "/api/v1/auth/reset-password",
         json={"email": ADMIN_EMAIL, "new_password": "pwned"},
     )
-    # 404 = no such route; 405 = the "/" static mount rejecting a POST to an
-    # unmatched path. Either way the reset endpoint does not exist.
-    assert resp.status_code in (404, 405), resp.status_code
+    assert resp.status_code in (400, 422), resp.status_code
+    resp = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": "fabricated-token", "new_password": "pwned1234"},
+    )
+    assert resp.status_code == 400
+    assert "Invalid or expired" in resp.json()["detail"]
+    # The admin can still log in with the original password.
+    from conftest import ADMIN_PASSWORD, login
+
+    login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
 
 
 def test_login_succeeds_with_seed_user(client):

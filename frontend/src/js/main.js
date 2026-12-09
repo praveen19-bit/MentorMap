@@ -10,7 +10,7 @@ import * as components from './components.js';
 import * as views from './views.js';
 import * as motion from './motion.js';
 import { theme } from './components.js';
-import { render, bindShellEvents } from './views.js';
+import { render, bindShellEvents, startLiveRefresh } from './views.js';
 
 // Inline handlers (onclick="go('home')", onsubmit="signInAs(...)", ...) run
 // in global scope, so every module export the templates can name is
@@ -19,6 +19,7 @@ Object.assign(window, state, apiMod, components, views, motion);
 
 bindShellEvents();
 motion.initMotion(); // workstream C: microinteractions (delegated + observer-driven)
+startLiveRefresh(); // ff-features: 60s notifications/tickets poll, paused when tab hidden
 const _savedTheme = (() => { try { return localStorage.getItem('mdcp-theme'); } catch (e) { return null; } })();
 render();
 theme(_savedTheme || 'system');

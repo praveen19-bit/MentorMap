@@ -9,7 +9,7 @@ Usage::
 The backup file is the JSON downloaded from ``GET /api/v1/admin/backup``
 (or produced by ``store._export_state()``). The restore uses the app's
 own load/save functions (``app.db.load_state`` / ``app.db.save_state``),
-so the snapshot lands in exactly the same single-row blob the app
+so the snapshot lands in exactly the same per-entity tables the app
 reads — no hand-rolled SQL.
 
 ``--dry-run`` only reports what would change (per-collection row

@@ -12,10 +12,9 @@
  *
  * This proves the build succeeds, the page serves, and the shipped
  * bundle contains the views we ship — it does NOT prove the UI renders
- * or behaves correctly in a browser. A real browser-based smoke test
- * (Playwright) is deliberately not included: it would need a browser
- * binary + a new devDependency and is listed as still-missing in the
- * README instead of being faked here.
+ * or behaves correctly in a browser. The real browser-based tests
+ * live in frontend/e2e/ (Playwright, `npm run test:e2e`); this script
+ * stays as the fast no-browser check.
  *
  * Run: `npm run smoke` (from frontend/).
  */
@@ -34,6 +33,11 @@ const REQUIRED_STRINGS = [
   "Create user", // admin users view action
   "Clean up demo data", // admin demo-data purge
   "Backup &amp; restore", // admin backup & restore
+  "Reset a user's password", // ff-features: admin dashboard reset shortcut
+  "Password reset requests", // ff-features: pending reset requests (audit-log fallback)
+  "Reminders", // ff-features: admin reminders
+  "Ticket SLA", // ff-features: SLA analytics (timeline-derived until endpoint lands)
+  "Mentor workload", // ff-features: mentor workload analytics
 ];
 
 const BANNED_STRINGS = [

@@ -1,10 +1,13 @@
 """Student directory, profile, CSV import, and export endpoints.
 
-CSV import columns (case-insensitive headers): id/ID, name/Name,
+Import columns (case-insensitive headers): id/ID, name/Name,
 email/Email, dept/Dept (default CSE), year/Year (1-4, default 3),
-section/Section (default A). The student email from the CSV row is used
-as the login-account email (audit 1.14 — never the bare reg-number), and
-the user name comes from the row. Newly created login accounts get a
+section/Section (default A). Both ``.csv`` and ``.xlsx`` files are
+accepted — an ``.xlsx`` workbook is parsed server-side (first sheet,
+first row = headers) and validated with exactly the same rules as a
+CSV. The student email from the import row is used as the
+login-account email (audit 1.14 — never the bare reg-number), and the
+user name comes from the row. Newly created login accounts get a
 random temporary password returned ONLY in the admin-only confirm
 response; the admin must share it with the student out of band. It is
 never logged.
@@ -21,7 +24,13 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..security import get_current_user, require_role, visible_team_ids
+from ..services.storage import sniff_file_type
 from ..store import store
+
+try:
+    import openpyxl
+except ImportError:  # pragma: no cover — openpyxl is in requirements.txt
+    openpyxl = None  # type: ignore[assignment]
 
 router = APIRouter(prefix="/students", tags=["Students"])
 
@@ -235,36 +244,103 @@ def update_student(
     return st
 
 
+def _validate_import_row(raw: dict[str, Any], idx: int) -> dict[str, Any]:
+    """Validate one import row (CSV or .xlsx — same rules).
+
+    ``raw`` maps lower-cased header names to cell values. Returns the
+    normalised row dict carried in the import batch (with ``error`` set
+    when the row is invalid).
+    """
+    sid = str(raw.get("id") or "").strip()
+    name = str(raw.get("name") or "").strip()
+    email = str(raw.get("email") or "").strip()
+    dept = str(raw.get("dept") or "CSE").strip() or "CSE"
+    # .xlsx cells may already be numbers (3, or 3.0 for a float cell);
+    # CSV values are always strings.
+    year_val = raw.get("year")
+    if isinstance(year_val, float) and year_val.is_integer():
+        year_raw = str(int(year_val))
+    elif isinstance(year_val, int):
+        year_raw = str(year_val)
+    else:
+        year_raw = str(year_val or "3").strip()
+    err = None
+    if not sid or not name or not email:
+        err = "Missing id, name, or email"
+    elif store.get_student(sid):
+        err = f"Duplicate ID {sid}"
+    elif (owner := store.find_user_by_email(email)) is not None and owner.get("id") != sid:
+        err = f"Email {email} already registered to another user"
+    elif not year_raw.isdigit() or not (1 <= int(year_raw) <= 4):
+        err = "Invalid year (1-4)"
+    return {
+        "row": idx,
+        "id": sid,
+        "name": name,
+        "email": email,
+        "dept": dept,
+        "year": int(year_raw) if year_raw.isdigit() else 3,
+        "section": str(raw.get("section") or "A").strip() or "A",
+        "error": err,
+    }
+
+
+def _parse_xlsx_rows(raw: bytes) -> list[dict[str, Any]]:
+    """Parse an .xlsx workbook into lower-cased-header row dicts.
+
+    First sheet only, first row = headers. Fully-empty rows are
+    skipped. Raises ``ValueError`` with a human-readable message when
+    the file is not a readable workbook.
+    """
+    if openpyxl is None:
+        raise ValueError("Excel import is not available (openpyxl is not installed)")
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        ws = wb.active
+        rows = list(ws.iter_rows(values_only=True))
+    except Exception as e:
+        raise ValueError(f"Could not read .xlsx file: {e}") from e
+    if not rows:
+        return []
+    headers = [str(h).strip().lower() if h is not None else "" for h in rows[0]]
+    out: list[dict[str, Any]] = []
+    for values in rows[1:]:
+        if all(v is None or str(v).strip() == "" for v in values):
+            continue
+        out.append({h: v for h, v in zip(headers, values) if h})
+    return out
+
+
 @router.post("/import/preview")
 async def preview_csv_import(
     file: UploadFile = File(...),
     current_user: dict[str, Any] = Depends(require_role("admin")),
 ) -> dict[str, Any]:
-    raw = (await file.read()).decode("utf-8", errors="replace")
-    reader = csv.DictReader(io.StringIO(raw))
+    raw = await file.read()
+    # .xlsx by filename or by sniffed content (a misnamed upload still
+    # parses); anything else is treated as CSV, as before.
+    is_xlsx = (file.filename or "").lower().endswith(".xlsx") or sniff_file_type(raw) == "xlsx"
+    if is_xlsx:
+        try:
+            dict_rows = _parse_xlsx_rows(raw)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    else:
+        reader = csv.DictReader(io.StringIO(raw.decode("utf-8", errors="replace")))
+        dict_rows = [
+            {str(k).strip().lower(): v for k, v in r.items() if k is not None}
+            for r in reader
+        ]
     rows: list[dict[str, Any]] = []
     valid_count = 0
     error_count = 0
-    for idx, r in enumerate(reader, start=1):
-        sid = (r.get("id") or r.get("ID") or "").strip()
-        name = (r.get("name") or r.get("Name") or "").strip()
-        email = (r.get("email") or r.get("Email") or "").strip()
-        dept = (r.get("dept") or r.get("Dept") or "CSE").strip()
-        year_raw = (r.get("year") or r.get("Year") or "3").strip()
-        err = None
-        if not sid or not name or not email:
-            err = "Missing id, name, or email"
-        elif store.get_student(sid):
-            err = f"Duplicate ID {sid}"
-        elif (owner := store.find_user_by_email(email)) is not None and owner.get("id") != sid:
-            err = f"Email {email} already registered to another user"
-        elif not year_raw.isdigit() or not (1 <= int(year_raw) <= 4):
-            err = "Invalid year (1-4)"
-        if err:
+    for idx, r in enumerate(dict_rows, start=1):
+        row = _validate_import_row(r, idx)
+        if row["error"]:
             error_count += 1
         else:
             valid_count += 1
-        rows.append({"row": idx, "id": sid, "name": name, "email": email, "dept": dept, "year": int(year_raw) if year_raw.isdigit() else 3, "section": (r.get("section") or "A").strip(), "error": err})
+        rows.append(row)
 
     batch_id = str(uuid.uuid4())
     store.import_batches[batch_id] = rows

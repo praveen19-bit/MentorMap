@@ -24,3 +24,7 @@ node_modules/
 # service has a pip-only build with no Node step, so FastAPI serves the
 # committed dist/ (falling back to the legacy single-file frontend/).
 frontend/node_modules/
+
+# Playwright run artifacts (screenshots, traces, reports)
+frontend/test-results/
+frontend/playwright-report/

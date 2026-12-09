@@ -102,6 +102,25 @@ export const S={
   adminUsersTotal:0,
   adminUsersPage:1,
   adminUsersSearch:'',
+  /* Admin ops (ff-features): password-reset requests, reminders, SLA and
+     mentor-workload panels. Each loader first tries its dedicated backend
+     endpoint (added by a parallel worker); on 404/any failure it falls
+     back to data already in the workspace (audit log / ticket timelines /
+     mentor counts) and records the source so the UI can say so honestly. */
+  resetRequests:null,
+  resetRequestsSource:'',
+  resetRequestsError:false,
+  reminders:null,
+  remindersSource:'',
+  remindersError:false,
+  slaData:null,
+  slaSource:'',
+  slaError:false,
+  workloadData:null,
+  workloadSource:'',
+  workloadError:false,
+  forgotMsg:null,
+  liveLastSync:null,
   exportIncludePhone:false,
   monitorTeamId:null,
   _restoreFileName:null,

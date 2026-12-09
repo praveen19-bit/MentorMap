@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
 from ..security import ensure_team_access, get_current_user, require_role, visible_team_ids
+from ..services.github_check import check_github_repo
 from ..services.validation import validate_github_url, validate_https_url
 from ..store import store
 
@@ -110,6 +111,55 @@ def update_submission(
     team["submission"]["version"] = int(team["submission"].get("version") or 0) + 1
     store.log_audit(current_user["name"], "submit_deliverable", team_id, "Updated submission checklist")
     return team["submission"]
+
+
+class GithubVerifyRequest(BaseModel):
+    # Optional override: when omitted the team's recorded submission
+    # githubUrl is checked.
+    githubUrl: str = ""
+
+
+@router.post("/{team_id}/verify-github")
+def verify_github(
+    team_id: str,
+    payload: GithubVerifyRequest = GithubVerifyRequest(),
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Validate the team's submitted GitHub repo URL against the public
+    GitHub API and record the check result on the submission.
+
+    Any role with access to the team may trigger it (students check
+    their own submission; mentors/HODs/admins check teams they can
+    see). The check is live and unauthenticated (public repos only,
+    5 s timeout); a private repo answers 404 and is recorded as
+    ``not_found_or_private`` — it stays as a stored link with that
+    note, never treated as a failed submission. Rate limits and
+    network failures are recorded the same way, not raised. The
+    result is stored as ``submission.githubCheck`` with ``checked_at``
+    / ``checked_by``; re-checking overwrites it.
+    """
+    team = ensure_team_access(current_user, team_id)
+    url = (payload.githubUrl or "").strip() or (team.get("submission") or {}).get("githubUrl", "")
+    if not url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No GitHub URL recorded for this submission",
+        )
+    try:
+        validate_github_url(url)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    result = check_github_repo(url)
+    result["checked_by"] = current_user["id"]
+    team["submission"]["githubCheck"] = result
+    store.log_audit(
+        current_user["name"],
+        "verify_github",
+        team_id,
+        f"GitHub check for {url}: "
+        + ("verified" if result.get("verified") else f"not verified ({result.get('reason')})"),
+    )
+    return result
 
 
 @router.post("/{team_id}/review")

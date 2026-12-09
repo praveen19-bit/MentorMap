@@ -150,12 +150,16 @@ def test_successful_login_clears_the_failure_counter(client):
 
 
 def test_unauthenticated_reset_password_is_rejected(client):
-    # The old unauthenticated reset endpoint was removed (audit §3.1):
-    # 404 = no such route; 405 = the "/" static mount rejecting a POST.
+    # The old unauthenticated reset (audit §3.1) is gone: the endpoint
+    # now takes a single-use emailed token, not an email. A reset
+    # attempt with no token must fail, and the account must still log
+    # in with its real password afterwards.
     resp = client.post("/api/v1/auth/reset-password",
                        json={"email": STUDENT_EMAIL, "new_password": "Hacked123!"})
-    assert resp.status_code in (404, 405), resp.status_code
-    # The account still logs in with its real password afterwards.
+    assert resp.status_code in (400, 422), resp.status_code
+    resp = client.post("/api/v1/auth/reset-password",
+                       json={"token": "no-such-token", "new_password": "Hacked123!"})
+    assert resp.status_code == 400, resp.status_code
     resp = client.post("/api/v1/auth/login",
                        json={"email": STUDENT_EMAIL, "password": STUDENT_PASSWORD})
     assert resp.status_code == 200, resp.text

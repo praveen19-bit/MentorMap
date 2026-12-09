@@ -82,6 +82,33 @@ class Settings(BaseSettings):
     # Optional ClamAV virus scanning for uploads (PRD §9 file safety).
     # Disabled by default; see services.storage.scan_upload().
     virus_scan_enabled: bool = False
+    # ClamAV daemon over TCP (INSTREAM). When set, uploads are scanned
+    # against clamd at this host:port and the scan FAILS CLOSED (see
+    # services.storage.scan_upload). Takes precedence over the legacy
+    # VIRUS_SCAN_ENABLED / clamdscan path when both are set.
+    clamav_host: str = ""
+    clamav_port: int = 3310
+    clamav_timeout_seconds: int = 30
+    # Outbound email (SMTP) for password-reset links and reminder
+    # digests. When SMTP_HOST is empty no email is ever sent: the
+    # forgot-password flow stays honest (see routers/auth.py) and
+    # reminders are in-app only. See services/email.py.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_pass: str = ""
+    smtp_from: str = ""
+    # Public base URL of the frontend, used to build the password-reset
+    # link emailed to users (``{APP_URL}/reset-password?token=...``).
+    app_url: str = "http://localhost:3000"
+    # Single-use password-reset tokens live this long (minutes).
+    password_reset_token_expire_minutes: int = 60
+    # Ticket SLA targets (hours) for GET /admin/analytics/sla.
+    sla_first_response_hours: int = 24
+    sla_resolution_hours: int = 72
+    # Optional Sentry error tracking (see app/monitoring.py). No-op
+    # when empty; sentry-sdk is an optional dependency.
+    sentry_dsn: str = ""
 
 
 settings = Settings()

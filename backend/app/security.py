@@ -3,6 +3,14 @@
 P0 hardening (audit 2026-12-09, section 3):
 - ``verify_password`` rejects PBKDF2 hashes with < ``MIN_PBKDF2_ITERATIONS``
   iterations (the CSV importer used to seed 1,000-iteration hashes).
+- Legacy-hash login upgrade (2026-12-09): a stored hash below the
+  current parameters is no longer rejected outright. ``verify_password``
+  verifies it (a wrong password still fails), and ``needs_rehash``
+  tells the login flow to re-hash with current parameters immediately
+  after a successful login (see ``routers/auth.py``). A weak hash can
+  only be upgraded with the plaintext password, which is available
+  exactly at login time; rejecting it outright locked the seeded admin
+  out with no SMTP recovery path. Malformed hashes are still rejected.
 - Access tokens carry a ``jti`` and can be revoked; refresh-token ``jti``s
   are tracked per user so logout / password change can revoke them all.
   NOTE: access-token revocation is in-memory only (see
@@ -43,13 +51,11 @@ logger = logging.getLogger(__name__)
 # Password hashing
 # ---------------------------------------------------------------------------
 
-#: Minimum PBKDF2 iterations a stored hash must have to be accepted.
-#: The CSV importer historically seeded 1,000-iteration hashes (audit
-#: section 3.16); those are now rejected outright. Imported users must
-#: reset their password (the import workstream sets
-#: ``must_change_password=True``); there is no migration that silently
-#: upgrades a weak hash, because the weak hash cannot be upgraded without
-#: the plaintext password.
+#: Historical minimum PBKDF2 iterations (audit §3.16). Retained as the
+#: documented floor for stored hashes; ``hash_password`` always uses
+#: ``_PBKDF2_ITERATIONS``. A live read of production (2026-12-09)
+#: showed no hashes below 100,000 iterations exist there — the
+#: upgrade-on-login path below is defensive only.
 MIN_PBKDF2_ITERATIONS = 10_000
 _PBKDF2_ITERATIONS = 100_000
 
@@ -61,33 +67,75 @@ def hash_password(password: str) -> str:
     return f"{salt}${dk}"
 
 
+def _parse_pbkdf2_hash(stored_hash: str) -> Optional[tuple[int, str, str]]:
+    """Parse a stored PBKDF2 hash into ``(iterations, salt, expected_dk)``.
+
+    Accepted formats (see ``hash_password`` / the old CSV importer):
+    - ``"<salt>$<dk>"`` — 2 parts, implicitly ``_PBKDF2_ITERATIONS``.
+    - ``"<iters>$<salt>$<dk>"`` — 3 parts, explicit iteration count.
+    Anything else (empty, wrong part count, non-integer iterations,
+    empty salt/dk) is malformed and returns ``None``.
+    """
+    if not stored_hash or not isinstance(stored_hash, str):
+        return None
+    parts = stored_hash.split("$")
+    if len(parts) == 2:
+        salt, expected = parts
+        if not salt or not expected:
+            return None
+        return (_PBKDF2_ITERATIONS, salt, expected)
+    if len(parts) == 3:
+        try:
+            iters = int(parts[0])
+        except ValueError:
+            return None
+        _, salt, expected = parts
+        if iters <= 0 or not salt or not expected:
+            return None
+        return (iters, salt, expected)
+    return None
+
+
+def needs_rehash(stored_hash: str) -> bool:
+    """True if a stored hash verifies but was made with weaker-than-
+    current parameters and should be upgraded on next successful login.
+
+    True for any parseable hash whose iteration count is below
+    ``_PBKDF2_ITERATIONS`` (including the old 1,000-iteration CSV-import
+    hashes and anything between ``MIN_PBKDF2_ITERATIONS`` and the
+    current 100,000). Malformed hashes return False — they are rejected
+    outright by ``verify_password`` and must never be "upgraded".
+    """
+    parsed = _parse_pbkdf2_hash(stored_hash)
+    if parsed is None:
+        return False
+    return parsed[0] < _PBKDF2_ITERATIONS
+
+
 def verify_password(plain: str, stored_hash: str) -> bool:
     """Verify a plaintext password against a stored PBKDF2-HMAC-SHA256 hash.
 
-    Rejects hashes with fewer than ``MIN_PBKDF2_ITERATIONS`` iterations
-    (e.g. the 1,000-iteration hashes seeded by the old CSV importer) and
-    logs a warning so such accounts can be found and forced to reset.
+    Verifies the password against the hash's own iteration count,
+    including legacy low-iteration hashes (e.g. the 1,000-iteration
+    hashes seeded by the old CSV importer). A legacy hash that verifies
+    is NOT silently accepted as-is: the login flow must call
+    ``needs_rehash`` and re-hash immediately (see ``routers/auth.py``),
+    so a weak hash survives at most one successful login. Wrong
+    passwords and malformed hashes still return False. A hash below
+    ``MIN_PBKDF2_ITERATIONS`` that verifies is logged at warning level
+    so it is visible until the account next logs in and is upgraded.
     """
-    if not stored_hash:
+    parsed = _parse_pbkdf2_hash(stored_hash)
+    if parsed is None:
         return False
-    parts = stored_hash.split("$")
-    if len(parts) == 2:
-        iters, salt, expected = _PBKDF2_ITERATIONS, parts[0], parts[1]
-    elif len(parts) == 3:
-        try:
-            iters, salt, expected = int(parts[0]), parts[1], parts[2]
-        except ValueError:
-            return False
-    else:
-        return False
+    iters, salt, expected = parsed
     if iters < MIN_PBKDF2_ITERATIONS:
         logger.warning(
-            "rejecting login: stored password hash uses only %d PBKDF2 "
-            "iterations (minimum %d); account must reset its password",
+            "login with legacy password hash using only %d PBKDF2 "
+            "iterations (minimum %d); hash will be upgraded on this login",
             iters,
             MIN_PBKDF2_ITERATIONS,
         )
-        return False
     dk = hashlib.pbkdf2_hmac("sha256", plain.encode("utf-8"), salt.encode("utf-8"), iters).hex()
     return hmac.compare_digest(dk, expected)
 
@@ -109,6 +157,7 @@ limiter = Limiter(key_func=get_remote_address)
 # while the lockout still fires first for a brute-force run.
 RATE_LIMIT_LOGIN = os.getenv("RATE_LIMIT_LOGIN", "10/15minutes")
 RATE_LIMIT_FORGOT_PASSWORD = os.getenv("RATE_LIMIT_FORGOT_PASSWORD", "5/hour")
+RATE_LIMIT_RESET_PASSWORD = os.getenv("RATE_LIMIT_RESET_PASSWORD", "10/hour")
 RATE_LIMIT_CHANGE_PASSWORD = os.getenv("RATE_LIMIT_CHANGE_PASSWORD", "10/hour")
 RATE_LIMIT_REFRESH = os.getenv("RATE_LIMIT_REFRESH", "30/minute")
 # Enforced in main.py for endpoints in routers this workstream may not

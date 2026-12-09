@@ -19,8 +19,15 @@ real rows, so id-only matching would delete real college data):
   ``RES-01..04`` / ``ANN-01/02`` / ``N1-N3`` can only be demo rows.
 - students / teams / tasks / tickets / mentors / problems / users:
   deleted ONLY when BOTH id AND name/title match the demo seed exactly.
-- users: also deleted when the email is on the demo domain
-  ``@rvce.edu.in`` — CSV users use ``@college.edu.in``.
+  (An earlier version also deleted any user on the ``@rvce.edu.in``
+  domain; that rule is gone — the demo seed uses the real college
+  domain, so it cannot distinguish demo from real, and every demo user
+  is already covered by the id+name rule.)
+- audit_logs: deleted ONLY when the whole entry matches one of the three
+  seed entries exactly (actor, action, entity AND summary). Actor-name
+  or id-substring matching is gone: it deleted real audit trails (a
+  sign-in by a same-named real user, a comment merely mentioning a
+  reused demo task id) and even the purge's own entry on a repeat run.
 - NEVER touched: milestones, settings, departments, uploads,
   import_batches, revoked tokens.
 
@@ -87,12 +94,19 @@ DEMO_USERS = {
     "ADM-001": "Dr. Rajeshwari Deshmukh",
     "HOD-CSE": "Dr. Meenakshi Sundaram",
 }
-DEMO_USER_EMAIL_DOMAIN = "@rvce.edu.in"
-
-# Audit-log entries are matched on the actor (the demo seed's three
-# actors) or on a demo task/ticket id appearing in the entity/summary.
-DEMO_AUDIT_ACTORS = {"Aarav Sharma", "Prof. Vikramaditya Rao", "Dr. Rajeshwari Deshmukh"}
-DEMO_AUDIT_IDS = set(DEMO_TASKS) | set(DEMO_TICKETS)
+# The three audit-log entries the demo seed writes (scripts/seed_demo.py),
+# as exact (actor, action, entity, summary) fingerprints. Only an entry
+# matching one of these whole tuples is a demo entry: matching on actor
+# name alone deleted real audit trails (a sign-in by a same-named real
+# user), matching on a demo id in entity/summary deleted real entries
+# merely mentioning a reused id, and the purge's own entry (actor = the
+# calling admin's name) was deleted by a repeat run. A real entry would
+# have to reproduce a seed entry verbatim to be caught.
+DEMO_AUDIT_ENTRIES = {
+    ("Dr. Rajeshwari Deshmukh", "update_weights", "Milestones", "Updated M1:15%, M2:25%, M3:30%, M4:30%"),
+    ("Prof. Vikramaditya Rao", "escalate_ticket", "TCK-204", "Escalated hardware request to HOD CSE"),
+    ("Aarav Sharma", "submit_deliverable", "T-104", "Uploaded staging APK & docs link"),
+}
 
 # Collections the purge reports on, in order.
 _PURGE_COLLECTIONS = (
@@ -111,10 +125,12 @@ _PURGE_COLLECTIONS = (
 
 
 def _is_demo_audit_entry(entry: dict[str, Any]) -> bool:
-    if entry.get("actor") in DEMO_AUDIT_ACTORS:
-        return True
-    haystack = f"{entry.get('entity', '')} {entry.get('summary', '')}"
-    return any(demo_id in haystack for demo_id in DEMO_AUDIT_IDS)
+    return (
+        entry.get("actor"),
+        entry.get("action"),
+        entry.get("entity"),
+        entry.get("summary"),
+    ) in DEMO_AUDIT_ENTRIES
 
 
 def purge_demo_data(store: Any, actor: str = "System") -> dict[str, Any]:
@@ -169,11 +185,12 @@ def purge_demo_data(store: Any, actor: str = "System") -> dict[str, Any]:
         "problems", store.problems, lambda p: DEMO_PROBLEMS.get(p.get("id")) != p.get("title")
     )
 
+    # Users: id AND name must match the demo seed exactly. (No email-domain
+    # rule: the demo seed uses the real college domain, so a domain rule
+    # cannot distinguish demo from real — and every demo user is already
+    # covered by the id+name rule.)
     removed_users = [
-        u
-        for u in store.users_by_id.values()
-        if DEMO_USERS.get(u.get("id")) == u.get("name")
-        or str(u.get("email", "")).strip().lower().endswith(DEMO_USER_EMAIL_DOMAIN)
+        u for u in store.users_by_id.values() if DEMO_USERS.get(u.get("id")) == u.get("name")
     ]
     removed_user_ids = {u["id"] for u in removed_users}
     store.users_by_id = {uid: u for uid, u in store.users_by_id.items() if uid not in removed_user_ids}

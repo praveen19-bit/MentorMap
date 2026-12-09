@@ -1,4 +1,11 @@
-"""Persistent data store for MDCP backed by SQLAlchemy (SQLite locally, PostgreSQL in production)."""
+"""Persistent data store for MDCP backed by SQLAlchemy (SQLite locally, PostgreSQL in production).
+
+The store keeps the whole workspace in memory and persists it into
+per-entity tables via ``db.save_state`` / ``db.load_state`` (see
+README "Persistence"). The old single-JSON-blob row (``mdcp_state``)
+is read-only now: ``load_state`` auto-migrates it into the tables on
+first read against an old database.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -12,10 +19,11 @@ from typing import Any, Iterable, Optional
 from .config import settings
 from .db import load_state, save_state
 
-# Audit-log retention: the log lives inside the single JSON blob, so an
-# unbounded log grows every persisted row. Cap at 5000 entries (newest
-# kept) — raised from 500 for PRD FR-ADM-06 (admin actions must be
-# retained, not silently dropped after a few hundred entries).
+# Audit-log retention: the log lives in its own table now (see db.py),
+# but it is still bounded — an unbounded log grows every persisted
+# state. Cap at 5000 entries (newest kept) — raised from 500 for PRD
+# FR-ADM-06 (admin actions must be retained, not silently dropped
+# after a few hundred entries).
 AUDIT_LOG_MAX_ENTRIES = 5000
 
 
@@ -287,6 +295,10 @@ class DataStore:
         self.revoked_refresh_jtis: set[str] = set()
         self.import_batches: dict[str, list[dict[str, Any]]] = {}
         self.uploads: list[dict[str, Any]] = []
+        # Password-reset tokens, keyed by SHA-256(token). Reset by
+        # reset() like every other collection; see
+        # services/reset_tokens.py.
+        self.password_reset_tokens: dict[str, dict[str, Any]] = {}
         self.users_by_id: dict[str, dict[str, Any]] = {}
         self.users_by_email: dict[str, dict[str, Any]] = {}
         if persist:
@@ -311,6 +323,10 @@ class DataStore:
             "import_batches": self.import_batches,
             "uploads": self.uploads,
             "users": list(self.users_by_id.values()),
+            # Single-use password-reset tokens, keyed by SHA-256 of the
+            # token (the raw token is never stored). See
+            # services/reset_tokens.py.
+            "password_reset_tokens": self.password_reset_tokens,
         }
 
     def _apply_state(self, data: dict[str, Any]) -> None:
@@ -330,6 +346,7 @@ class DataStore:
             "audit_logs",
             "import_batches",
             "uploads",
+            "password_reset_tokens",
         ):
             if key in data:
                 setattr(self, key, data[key])
@@ -342,8 +359,9 @@ class DataStore:
 
     def load_from_db(self) -> None:
         with self._lock:
-            saved = load_state()
-            # Seed ONLY on a genuinely fresh database (no saved row at all).
+            saved = load_state()  # per-entity tables; auto-migrates a
+            # legacy mdcp_state blob on first read (db.load_state).
+            # Seed ONLY on a genuinely fresh database (no saved state at all).
             # The old check looked for a user with email "admin", which
             # the demo seed never had, so a restart re-ran the CSV import
             # and wiped tasks/tickets (import sets tasks=[] / tickets=[])
@@ -388,6 +406,7 @@ class DataStore:
             "notifications", "audit_logs", "import_batches", "uploads",
         ):
             setattr(self, key, [])
+        self.password_reset_tokens = {}
         self.users_by_id = {}
         self.users_by_email = {}
         self.revoked_refresh_jtis = set()
@@ -419,8 +438,9 @@ class DataStore:
     def save_to_db(self) -> None:
         """Persist the whole state, unless nothing changed since the last write.
 
-        The store is still one JSON blob (see README "Persistence"), so a
-        write re-serialises everything; skipping no-op writes (e.g. the
+        The store is persisted into per-entity tables (see README
+        "Persistence" / ``db.save_state``), so a write rewrites the
+        affected tables; skipping no-op writes (e.g. the
         persist_mutations middleware firing after a mutation that changed
         nothing) avoids a pointless DB round-trip per request. Safe with
         persist_mutations: a real mutation changes the hash, so it is
@@ -438,8 +458,9 @@ class DataStore:
 
         Returns True if the state changed and was written, False if the
         write was skipped because the state was unchanged. There is no
-        true partial-row write while the store is a single JSON blob — a
-        "partial" save here means "write only if changed".
+        true partial-row write — a "partial" save here means "write only
+        if changed" (the whole state is still written as one
+        transaction; see ``db.write_state``).
         """
         before = self._last_saved_hash
         self.save_to_db()
@@ -487,8 +508,7 @@ class DataStore:
             },
         )
         # Cap the log: newest entries are at index 0, so drop the oldest
-        # tail beyond AUDIT_LOG_MAX_ENTRIES (audit §4.13 — unbounded log
-        # inside the single JSON blob).
+        # tail beyond AUDIT_LOG_MAX_ENTRIES (audit §4.13 — unbounded log).
         del self.audit_logs[AUDIT_LOG_MAX_ENTRIES:]
 
     # -- helpers added 2026-12-09 (audit §1 / P0-7, P0-8, P1) -------------
