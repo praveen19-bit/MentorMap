@@ -9,6 +9,9 @@ venv/
 *.sqlite3
 .DS_Store
 backend/uploads/
+# Real college data (PII) must never be committed. The anonymised sample
+# backend/data/college_projects.sample.csv is the only CSV allowed in git.
+backend/data/college_projects.csv
 .env.local
 .neon/
 node_modules/

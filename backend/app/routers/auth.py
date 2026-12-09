@@ -1,5 +1,12 @@
-"""Authentication endpoints for MDCP."""
-from __future__ import annotations
+"""Authentication endpoints for MDCP.
+
+NOTE: this module deliberately does NOT use ``from __future__ import
+annotations``. slowapi's ``@limiter.limit`` wraps each endpoint with
+``functools.wraps``, and with postponed (string) annotations FastAPI /
+pydantic then tries to resolve names like ``LoginRequest`` in slowapi's
+module globals and fails at import time. Real (eager) annotations avoid
+that; every annotation here is importable at definition time.
+"""
 
 from typing import Any, Optional
 
@@ -8,11 +15,23 @@ from pydantic import BaseModel, Field
 
 from ..config import settings
 from ..security import (
+    RATE_LIMIT_CHANGE_PASSWORD,
+    RATE_LIMIT_FORGOT_PASSWORD,
+    RATE_LIMIT_LOGIN,
+    RATE_LIMIT_REFRESH,
+    clear_failed_logins,
     create_access_token,
     create_refresh_token,
     decode_token,
+    get_client_ip,
     get_current_user,
     hash_password,
+    is_login_locked_out,
+    limiter,
+    record_failed_login,
+    revoke_all_tokens_for_user,
+    revoke_refresh_token,
+    revoke_token_from_request,
     verify_password,
 )
 from ..store import store
@@ -27,11 +46,6 @@ class LoginRequest(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     email: str
-
-
-class ResetPasswordRequest(BaseModel):
-    email: str
-    new_password: str = Field(..., min_length=8)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -57,30 +71,40 @@ def _public_user(user: dict[str, Any]) -> dict[str, Any]:
 
 
 def _find_user(identifier: str) -> Optional[dict[str, Any]]:
-    key = identifier.strip().lower()
-    user = store.users_by_email.get(key)
-    if user:
-        return user
-    norm = "".join(ch for ch in key if ch.isalnum())
-    for k, u in store.users_by_email.items():
-        if "".join(ch for ch in k if ch.isalnum()) == norm:
-            return u
-    return None
+    # Exact lookup on the normalised email only. The old fuzzy
+    # alphanumeric-normalisation fallback (audit 3.12) could match a
+    # different user than the one typed, so it is gone.
+    return store.users_by_email.get(identifier.strip().lower())
 
 
 @router.post("/login")
-def login(payload: LoginRequest, response: Response) -> dict[str, Any]:
+@limiter.limit(RATE_LIMIT_LOGIN)
+def login(request: Request, payload: LoginRequest, response: Response) -> dict[str, Any]:
+    client_ip = get_client_ip(request)
+    email = payload.email.strip().lower()
+    # Lockout is checked (and failures recorded) for any identifier,
+    # known or not, so neither the 401 nor the 429 leaks whether the
+    # email exists.
+    if is_login_locked_out(client_ip, email):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Try again later.",
+        )
     user = _find_user(payload.email)
     pw = payload.password.strip()
-    ok = bool(user and verify_password(pw, user["password_hash"]))
-    if not ok and user and user["role"] == "student":
-        ok = verify_password(pw.upper(), user["password_hash"])
-    if not ok and user and user["role"] in ("mentor", "department_head"):
-        ok = verify_password(user["name"], user["password_hash"]) and pw.lower() == user["name"].lower()
+    # Single check only. The old fallbacks are removed (audit 3.12):
+    # students no longer log in with an upper-cased password, and
+    # mentors/HODs no longer log in with their own name as the password.
+    # Accounts created with those predictable passwords must reset them
+    # (must_change_password=True); verify_password also rejects the
+    # weak 1,000-iteration hashes the old importer seeded.
+    ok = bool(user and user.get("password_hash") and verify_password(pw, user["password_hash"]))
     if not ok:
+        record_failed_login(client_ip, email)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
     if not user.get("is_active", True):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
+    clear_failed_logins(client_ip, email)
 
     access = create_access_token(user)
     refresh = create_refresh_token(user)
@@ -92,6 +116,7 @@ def login(payload: LoginRequest, response: Response) -> dict[str, Any]:
 
 
 @router.post("/refresh")
+@limiter.limit(RATE_LIMIT_REFRESH)
 def refresh_token(request: Request, response: Response, body: RefreshRequest = RefreshRequest()) -> dict[str, Any]:
     token = body.refresh_token or request.cookies.get("refresh_token")
     if not token:
@@ -102,6 +127,8 @@ def refresh_token(request: Request, response: Response, body: RefreshRequest = R
     user = store.users_by_id.get(payload.get("sub", ""))
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
 
     store.revoked_refresh_jtis.add(payload["jti"])
     access = create_access_token(user)
@@ -114,44 +141,72 @@ def refresh_token(request: Request, response: Response, body: RefreshRequest = R
 
 @router.post("/logout")
 def logout(request: Request, response: Response) -> dict[str, str]:
+    # Revoke the access token presented on this request (Bearer header
+    # or access_token cookie), the refresh token in the cookie, and —
+    # since logout here means "end this user's sessions" — every other
+    # token known to have been issued to that user in this process.
+    # A stolen access token therefore stops working at logout instead
+    # of living out its 8h lifetime (audit 3.7).
+    user_id: Optional[str] = None
+    revoke_token_from_request(request)
     token = request.cookies.get("refresh_token")
     if token:
         payload = decode_token(token)
         if payload and payload.get("jti"):
-            store.revoked_refresh_jtis.add(payload["jti"])
+            revoke_refresh_token(payload["jti"])
+            user_id = payload.get("sub")
+    if not user_id:
+        auth = request.headers.get("Authorization", "")
+        raw = auth[7:].strip() if auth.startswith("Bearer ") else request.cookies.get("access_token")
+        if raw:
+            payload = decode_token(raw)
+            if payload:
+                user_id = payload.get("sub")
+    if user_id:
+        revoke_all_tokens_for_user(user_id)
     response.delete_cookie("access_token")
     response.delete_cookie("refresh_token")
     return {"message": "Logged out successfully"}
 
 
 @router.post("/forgot-password")
-def forgot_password(payload: ForgotPasswordRequest) -> dict[str, str]:
-    return {"message": f"If {payload.email} is registered, a reset link has been sent."}
-
-
-@router.post("/reset-password")
-def reset_password(payload: ResetPasswordRequest) -> dict[str, str]:
-    user = store.users_by_email.get(payload.email.strip().lower())
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    user["password_hash"] = hash_password(payload.new_password)
-    user["must_change_password"] = False
-    store.log_audit(user["name"], "reset_password", user["id"], "Password reset completed")
-    return {"message": "Password reset successfully"}
+@limiter.limit(RATE_LIMIT_FORGOT_PASSWORD)
+def forgot_password(request: Request, payload: ForgotPasswordRequest) -> dict[str, str]:
+    # P0 interim: no email provider is configured, so do NOT claim a reset
+    # link was sent. The honest behaviour until a token-based email flow
+    # lands is to direct the user to an admin. Returning a generic message
+    # (no 404 for unknown emails) also avoids user enumeration.
+    return {"message": "Password reset by email is not available yet. Please contact your administrator to reset your password."}
 
 
 @router.post("/change-password")
+@limiter.limit(RATE_LIMIT_CHANGE_PASSWORD)
 def change_password(
+    request: Request,
     payload: ChangePasswordRequest,
     current_user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
-    if not current_user.get("must_change_password") and payload.old_password:
-        if not verify_password(payload.old_password, current_user["password_hash"]):
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Old password is incorrect")
+    # Old password is required except on a forced first login, where the
+    # user has just authenticated with their temporary password and the
+    # frontend's first-sign-in form only collects the new one. Omitting
+    # old_password for a normal user previously skipped the check entirely.
+    if current_user.get("must_change_password"):
+        pass
+    elif not payload.old_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Old password is required")
+    elif not verify_password(payload.old_password, current_user["password_hash"]):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Old password is incorrect")
     current_user["password_hash"] = hash_password(payload.new_password)
     current_user["must_change_password"] = False
+    # Invalidate every existing session (audit 3.7): the access token
+    # used for this call and all refresh tokens for the user. The caller
+    # must log in again with the new password — the frontend should
+    # redirect to the login screen after a successful password change
+    # instead of assuming the old token still works.
+    revoke_token_from_request(request)
+    revoke_all_tokens_for_user(current_user["id"])
     store.log_audit(current_user["name"], "change_password", current_user["id"], "Password updated")
-    return {"message": "Password updated successfully", "user": _public_user(current_user)}
+    return {"message": "Password updated successfully. Please log in again with your new password.", "user": _public_user(current_user)}
 
 
 @router.get("/me")

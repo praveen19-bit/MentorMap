@@ -1,4 +1,14 @@
-"""Student directory, profile, CSV import, and export endpoints."""
+"""Student directory, profile, CSV import, and export endpoints.
+
+CSV import columns (case-insensitive headers): id/ID, name/Name,
+email/Email, dept/Dept (default CSE), year/Year (1-4, default 3),
+section/Section (default A). The student email from the CSV row is used
+as the login-account email (audit 1.14 — never the bare reg-number), and
+the user name comes from the row. Newly created login accounts get a
+random temporary password returned ONLY in the admin-only confirm
+response; the admin must share it with the student out of band. It is
+never logged.
+"""
 from __future__ import annotations
 
 import csv
@@ -40,6 +50,27 @@ class ProfileUpdate(BaseModel):
     phone: Optional[str] = None
     email: Optional[str] = None
     github: Optional[str] = None
+
+
+def _change_student_email(st: dict[str, Any], new_email: str) -> None:
+    """Change a student's email, keeping the login account in sync.
+
+    Raises 409 if the address belongs to another user. Updates
+    ``users_by_email`` and the user record's email via the store; if the
+    student has no login account yet, only the student record changes.
+    """
+    new_email = (new_email or "").strip()
+    old_email = st.get("email", "")
+    if not new_email or new_email == old_email:
+        return
+    owner = store.find_user_by_email(new_email)
+    if owner is not None and owner.get("id") != st["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Email {new_email} is already registered to another user",
+        )
+    st["email"] = new_email
+    store.change_user_email(st["id"], new_email)
 
 
 @router.get("")
@@ -98,7 +129,10 @@ def update_own_profile(
     st = store.get_student(current_user["id"])
     if not st:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student profile not found")
-    for k, v in payload.model_dump(exclude_none=True).items():
+    updates = payload.model_dump(exclude_none=True)
+    if "email" in updates:
+        _change_student_email(st, updates.pop("email"))
+    for k, v in updates.items():
         st[k] = v
     store.log_audit(current_user["name"], "update_profile", st["id"], "Updated contact details")
     return st
@@ -123,10 +157,25 @@ def create_student(
 ) -> dict[str, Any]:
     if store.get_student(payload.id):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Student {payload.id} already exists")
+    # A student email must not belong to a different user (P0-8 / 1.13).
+    owner = store.find_user_by_email(payload.email)
+    if owner is not None and owner.get("id") != payload.id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Email {payload.email} is already registered to another user",
+        )
     obj = {**payload.model_dump(), "teamId": "", "roleInTeam": "Unassigned", "github": ""}
     store.students.insert(0, obj)
+    # Create the login account (reused, password untouched, if one exists).
+    _, temp_password = store.ensure_user_account(
+        payload.id, payload.name, payload.email, "student", payload.dept
+    )
     store.log_audit(current_user["name"], "create_student", obj["id"], f"Added student {obj['name']}")
-    return obj
+    # The temporary password is returned ONLY in this admin-only response.
+    # The admin must share it with the student out of band; it is never logged.
+    if temp_password is not None:
+        return {**obj, "temporary_password": temp_password, "user_created": True}
+    return {**obj, "user_created": False}
 
 
 @router.patch("/{student_id}")
@@ -138,7 +187,10 @@ def update_student(
     st = store.get_student(student_id)
     if not st:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
-    for k, v in payload.model_dump(exclude_none=True).items():
+    updates = payload.model_dump(exclude_none=True)
+    if "email" in updates:
+        _change_student_email(st, updates.pop("email"))
+    for k, v in updates.items():
         st[k] = v
     store.log_audit(current_user["name"], "update_student", student_id, f"Updated student {st['name']}")
     return st
@@ -165,6 +217,8 @@ async def preview_csv_import(
             err = "Missing id, name, or email"
         elif store.get_student(sid):
             err = f"Duplicate ID {sid}"
+        elif (owner := store.find_user_by_email(email)) is not None and owner.get("id") != sid:
+            err = f"Email {email} already registered to another user"
         elif not year_raw.isdigit() or not (1 <= int(year_raw) <= 4):
             err = "Invalid year (1-4)"
         if err:
@@ -187,9 +241,29 @@ def confirm_csv_import(
     if rows is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Import batch not found or already applied")
     imported = 0
+    credentials: list[dict[str, Any]] = []
     for r in rows:
         if not r["error"] and not store.get_student(r["id"]):
             store.students.insert(0, {"id": r["id"], "name": r["name"], "email": r["email"], "phone": "", "dept": r["dept"], "year": r["year"], "section": r["section"], "teamId": "", "roleInTeam": "Unassigned", "github": ""})
             imported += 1
+            # Login account keyed on the CSV row's real email (audit 1.14),
+            # with the name from the row. Reuses an existing account for
+            # that email without overwriting its password.
+            _, temp_password = store.ensure_user_account(
+                r["id"], r["name"], r["email"], "student", r["dept"]
+            )
+            if temp_password is not None:
+                credentials.append(
+                    {
+                        "student_id": r["id"],
+                        "name": r["name"],
+                        "email": r["email"],
+                        "temporary_password": temp_password,
+                    }
+                )
     store.log_audit(current_user["name"], "import_students", batch_id, f"Imported {imported} students from CSV")
-    return {"imported": imported}
+    # Temporary passwords are returned ONLY in this admin-only response.
+    # The admin must share each one with its student out of band; they are
+    # never logged. Students whose email already had an account are not
+    # listed here — their existing password is unchanged.
+    return {"imported": imported, "credentials": credentials}

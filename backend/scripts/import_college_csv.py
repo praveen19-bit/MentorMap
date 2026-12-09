@@ -1,4 +1,14 @@
-"""Import 1,132 students, 283 teams, 21 mentors, and 5 departments from college_projects.csv into Neon DB."""
+"""Import students, teams, mentors, and departments from college_projects.csv into the DB.
+
+The CSV has NO email column (headers: Team Name, Mentor, Department, Name,
+Year, Reg Number, Application Name, Domain, Problem Description & Solution,
+Application Outcome / Use, Amount Paid). Login identities are therefore
+synthetic addresses built from the row data plus PLACEHOLDER_EMAIL_DOMAIN
+below — they must be replaced with the person's real college email before
+real users rely on them (e.g. via the admin user-management flow). Every
+user created here gets must_change_password=True because the initial
+passwords are predictable temporary passwords, not user-chosen secrets.
+"""
 from __future__ import annotations
 
 import csv
@@ -14,10 +24,16 @@ if str(BACKEND_DIR) not in sys.path:
 
 CSV_PATH = BACKEND_DIR / "data" / "college_projects.csv"
 
+# Placeholder domain for synthetic login emails. The CSV carries no email
+# column, so addresses are constructed as <reg-number>@college.edu.in
+# (students), <mentor-slug>@college.edu.in (mentors) and
+# hod.<dept>@college.edu.in (HODs). These are NOT real mailboxes.
+PLACEHOLDER_EMAIL_DOMAIN = "college.edu.in"
+
 
 def _seed_hash(password: str) -> str:
     salt = os.urandom(16).hex()
-    iters = 1_000
+    iters = 100_000
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), iters).hex()
     return f"{iters}${salt}${dk}"
 
@@ -158,10 +174,14 @@ def main(target_store=None) -> None:
             {
                 "id": stu_id,
                 "name": stu_name,
-                "email": stu_id.lower(),
+                # Same address as the student record: the CSV has no email
+                # column, so this is the synthetic <reg-number>@<placeholder
+                # domain> address (see module docstring), not the bare
+                # reg-number the old code used as the login identity.
+                "email": stu_email,
                 "role": "student",
                 "dept": dept,
-                "must_change_password": False,
+                "must_change_password": True,
                 "is_active": True,
                 "password_hash": _seed_hash(stu_id.upper()),
             }
@@ -219,10 +239,12 @@ def main(target_store=None) -> None:
             {
                 "id": m_obj["id"],
                 "name": m_obj["name"],
-                "email": m_obj["name"].lower(),
+                # Same address as the mentor record (synthetic slug address),
+                # not the bare lower-cased mentor name.
+                "email": m_obj["email"],
                 "role": "mentor",
                 "dept": primary_dept,
-                "must_change_password": False,
+                "must_change_password": True,
                 "is_active": True,
                 "password_hash": _seed_hash(m_obj["name"]),
             }
@@ -244,10 +266,12 @@ def main(target_store=None) -> None:
             {
                 "id": f"HOD-{d['id'].upper()}",
                 "name": d["id"],
-                "email": d["id"].lower(),
+                # No HOD email exists in the CSV; synthetic address on the
+                # placeholder domain, not the bare dept code.
+                "email": f"hod.{d['id'].lower()}@{PLACEHOLDER_EMAIL_DOMAIN}",
                 "role": "department_head",
                 "dept": d["id"],
-                "must_change_password": False,
+                "must_change_password": True,
                 "is_active": True,
                 "password_hash": _seed_hash(d["id"]),
             }
@@ -257,10 +281,10 @@ def main(target_store=None) -> None:
         {
             "id": "ADM-001",
             "name": "Admin",
-            "email": "admin",
+            "email": f"admin@{PLACEHOLDER_EMAIL_DOMAIN}",
             "role": "admin",
             "dept": "All",
-            "must_change_password": False,
+            "must_change_password": True,
             "is_active": True,
             "password_hash": _seed_hash("admin@321"),
         }

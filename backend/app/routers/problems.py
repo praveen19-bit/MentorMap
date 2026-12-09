@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
 from ..security import get_current_user, require_role
-from ..store import store
+from ..store import apply_search, next_id, paginate, store
 
 router = APIRouter(prefix="/problems", tags=["Problem Statements"])
 
@@ -33,8 +33,14 @@ class ProblemUpdate(BaseModel):
 
 
 @router.get("")
-def list_problems(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    return {"items": store.problems, "total": len(store.problems)}
+def list_problems(
+    q: str = "",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    items = apply_search(store.problems, q, ["id", "title", "problem", "context", "target"])
+    return paginate(items, page, page_size)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -42,7 +48,7 @@ def create_problem(
     payload: ProblemPayload,
     current_user: dict[str, Any] = Depends(require_role("admin")),
 ) -> dict[str, Any]:
-    pid = f"PS-{len(store.problems) + 1:02d}"
+    pid = next_id("PS", {p["id"] for p in store.problems})
     obj = {"id": pid, **payload.model_dump()}
     store.problems.insert(0, obj)
     store.log_audit(current_user["name"], "create_problem", pid, f"Created problem {payload.title}")
