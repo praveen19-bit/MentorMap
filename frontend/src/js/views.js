@@ -881,7 +881,14 @@ export function confirmDemoPurge(){
 export function runDemoPurge(){
   if(S._purgeRunning) return;
   S._purgeRunning=true; S._purgeError=null; S._purgeStale=false; render();
-  api('/admin/purge-demo-data',{method:'POST'}).then(async d=>{
+  // A request that hangs (e.g. clicked while a deploy was switching
+  // instances) used to wedge the button forever: the promise never
+  // settled, _purgeRunning stayed true, and every later click did
+  // nothing. Abort after 30s so the button always comes back.
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),30000);
+  api('/admin/purge-demo-data',{method:'POST',signal:ctrl.signal}).then(async d=>{
+    clearTimeout(timer);
     // The purge itself succeeded on the server (and is saved there).
     // A failed reload after it must never be reported as a failed
     // clean-up: the rows are gone server-side, this tab is just stale.
@@ -890,7 +897,12 @@ export function runDemoPurge(){
     catch(_){ S._purgeStale=true; }
     render();
     say('Demo data cleaned up — '+d.total_deleted+' item(s) removed');
-  }).catch(e=>{S._purgeRunning=false; S._purgeError=e.message||'Could not clean up demo data'; render(); say(S._purgeError);});
+  }).catch(e=>{
+    clearTimeout(timer);
+    S._purgeRunning=false;
+    S._purgeError=(e&&e.name==='AbortError')?'The clean-up timed out — the server may have been restarting. Please try again.':(e.message||'Could not clean up demo data');
+    render(); say(S._purgeError);
+  });
 }
 /* Reload the workspace from the server into this tab. Use it after a
    redeploy or a server-side clean-up: the pages otherwise keep showing
