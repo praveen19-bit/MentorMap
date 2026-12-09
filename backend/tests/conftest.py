@@ -24,8 +24,13 @@ os.environ["ENVIRONMENT"] = "development"
 os.environ["RATE_LIMIT_LOGIN"] = "1000/15minutes"
 os.environ["RATE_LIMIT_REFRESH"] = "1000/minute"
 os.environ["RATE_LIMIT_FORGOT_PASSWORD"] = "1000/15minutes"
+os.environ["RATE_LIMIT_RESET_PASSWORD"] = "1000/15minutes"
 os.environ["RATE_LIMIT_CHANGE_PASSWORD"] = "1000/15minutes"
 os.environ["RATE_LIMIT_UPLOAD_MAX"] = "1000"
+# The purge endpoint is rate-limited to 5/min in production; the
+# suite calls it in several tests from one TestClient IP, so raise it
+# for tests only (no test asserts the 5/min purge limit itself).
+os.environ["RATE_LIMIT_PURGE_DEMO_DATA_MAX"] = "1000"
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:

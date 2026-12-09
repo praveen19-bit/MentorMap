@@ -18,7 +18,8 @@ from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import settings
-from .routers import admin, auth, mentors, problems, public, resources, students, submissions, tasks, teams, tickets
+from .monitoring import init_sentry
+from .routers import admin, auth, mentors, notifications, problems, public, resources, students, submissions, tasks, teams, tickets
 from .security import (
     RATE_LIMIT_CSV_IMPORT_CONFIRM,
     RATE_LIMIT_CSV_IMPORT_PREVIEW,
@@ -62,6 +63,10 @@ _root_logger = logging.getLogger()
 _root_logger.handlers = [_handler]
 _root_logger.setLevel(logging.INFO)
 logger = logging.getLogger("mentormap")
+
+# Optional Sentry error tracking: no-op when SENTRY_DSN is unset
+# (see app/monitoring.py). Runs before the app serves traffic.
+init_sentry()
 
 app = FastAPI(
     title=settings.app_name,
@@ -208,6 +213,7 @@ async def persist_mutations(request: Request, call_next):
 for rtr in (
     auth.router,
     public.router,
+    notifications.router,
     students.router,
     teams.router,
     mentors.router,

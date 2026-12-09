@@ -74,9 +74,16 @@ variables take precedence over the `.env` file.
 | `ADMIN_EMAIL`, `ADMIN_INITIAL_PASSWORD` | Only for a fresh production DB | First admin account created on first production start (see above). `ADMIN_INITIAL_PASSWORD` must be at least 12 chars. Never commit real values. |
 | `UPLOAD_DIR` | — | Local upload folder, default `uploads`. |
 | `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | — | Leave empty for local disk; set all four for S3-compatible storage (Cloudflare R2 / Supabase). |
-| `RATE_LIMIT_LOGIN`, `RATE_LIMIT_REFRESH`, `RATE_LIMIT_FORGOT_PASSWORD`, `RATE_LIMIT_CHANGE_PASSWORD` | — | slowapi limits, defaults `5/15minutes`, `30/minute`, `5/15minutes`, `5/15minutes`. |
+| `RATE_LIMIT_LOGIN`, `RATE_LIMIT_REFRESH`, `RATE_LIMIT_FORGOT_PASSWORD`, `RATE_LIMIT_RESET_PASSWORD`, `RATE_LIMIT_CHANGE_PASSWORD` | — | slowapi limits, defaults `5/15minutes`, `30/minute`, `5/15minutes`, `10/hour`, `5/15minutes`. |
 | `RATE_LIMIT_UPLOAD_MAX`, `RATE_LIMIT_UPLOAD_WINDOW_S` | — | Upload limit, defaults `20` requests / `60` s. |
 | `VIRUS_SCAN_ENABLED` | — | `false` (default). Set `true` to scan uploads with ClamAV — see [Virus scanning](#virus-scanning). |
+| `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_TIMEOUT_SECONDS` | — | ClamAV daemon over TCP (`zINSTREAM`). When `CLAMAV_HOST` is set, uploads are scanned against the daemon and the scan **fails closed**; defaults port `3310`, timeout `30` s. Takes precedence over `VIRUS_SCAN_ENABLED` / `clamdscan`. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | — | Outbound email for password-reset links and reminder digests. When `SMTP_HOST` is empty (default) no email is ever sent: forgot-password stays honest and reminders are in-app only. Port `465` uses implicit TLS, other ports use STARTTLS when offered. |
+| `APP_URL` | — | Public base URL of the frontend, used to build the emailed password-reset link (`{APP_URL}/reset-password?token=...`). Default `http://localhost:3000`. |
+| `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES` | — | Single-use password-reset token lifetime, default `60` minutes. |
+| `AT_RISK_NO_UPDATE_DAYS`, `AT_RISK_SUBMISSION_DEADLINE_DAYS` | — | At-risk / reminder thresholds, both default `7` days. |
+| `SLA_FIRST_RESPONSE_HOURS`, `SLA_RESOLUTION_HOURS` | — | Ticket SLA targets for `GET /admin/analytics/sla`, defaults `24` / `72` hours. |
+| `SENTRY_DSN` | — | Optional Sentry error tracking (see [Logging / monitoring](#logging--monitoring--remaining-work)). No-op when empty; `sentry-sdk` is an optional dependency. |
 
 ## Seed / demo data
 
@@ -141,6 +148,15 @@ no users at all: set the env vars and restart. Seed the real college
    `hod.<dept>@college.edu.in` for HODs, `admin@college.edu.in`).
    **Replace these with real college email addresses** via the admin
    user-management flow before real users rely on them.
+   **Do not assume the production admin uses that synthetic address:**
+   the live admin account (ADM-001) logs in with the plain login name
+   `admin`, not `admin@college.edu.in` — that guessed address was the
+   cause of an earlier admin lockout report (verified 2026-12-09: the
+   account exists, its hash is strong, the identifier was wrong).
+   `GET /api/v1/auth/signin-help` states the identifier format per
+   role, and `POST /api/v1/auth/forgot-password` returns 404 "No
+   account found" for an unknown identifier instead of silently
+   logging it.
 5. Every imported user has `must_change_password=True` and a predictable
    temporary password (reg-number / name / dept code). **Force a password
    change on first login** — the login flow already honours
@@ -172,26 +188,53 @@ app refuses to start in production.
 
 ## Breaking security fixes
 
-### `POST /auth/reset-password` is gone
+### `POST /auth/reset-password` is now token-based (was: removed)
 
 The old endpoint reset **any** account's password with no authentication,
-no token, and no email verification (audit §3.1, critical). It has been
-removed entirely: the route returns `404`/`405`.
+no token, and no email verification (audit §3.1, critical). It was
+removed entirely, then reintroduced as a token-based flow:
 
 **Instead:** an admin resets a user's password through the admin
 user-management flow (create/deactivate users, issue a random temporary
 password), and the user is forced to change it on first login via
-`POST /auth/change-password` (`must_change_password=True`). There is still
-no email delivery — `POST /auth/forgot-password` honestly says so instead
-of claiming a reset link was sent. A token-based emailed reset is
-[still missing](#what-is-still-missing).
+`POST /auth/change-password` (`must_change_password=true`).
+
+- `POST /auth/forgot-password` (`{email}`): when SMTP is configured
+  (`SMTP_HOST` etc.), it issues a single-use, time-limited token
+  (default 60 min, only the SHA-256 hash is stored) and emails a real
+  reset link (`{APP_URL}/reset-password?token=...`). When SMTP is not
+  configured it honestly says email is unavailable and directs the
+  user to an admin — no email is claimed. Unknown identifiers get a
+  404 "No account found" (so a wrong login name is visible instead of
+  silently logged), with a reminder that the admin signs in with the
+  username `admin`; the request is audit-logged either way, and pending
+  requests are listed at `GET /api/v1/admin/password-reset-requests`.
+- `POST /auth/reset-password` (`{token, new_password}`): consumes the
+  token (single use — replay fails), sets the password, clears
+  `must_change_password`, and revokes all of the user's sessions.
+  Invalid/expired/unknown tokens all return the same 400.
+- An admin can still reset a user's password directly through
+  `POST /admin/users/{id}/reset-password` (random temporary password,
+  forced change on next login).
+
+**Defensive only:** login upgrades a legacy low-iteration password
+hash (e.g. the old importer's 1,000-iteration hashes) to the current
+100,000-iteration standard when the password verifies. A live read of
+the production database (2026-12-09) showed no such hashes exist there
+(all 1,159 users on 100,000 iterations), so this is not the fix for any
+live login problem — the admin's login is the bare username `admin`
+(`ADM-001`), which was the actual cause of the earlier "admin can't
+sign in" report (the wrong email had been tried).
 
 ### Other fixes already in the tree
 
 - `SECRET_KEY` / `CORS_ORIGINS` fail closed in production (see env table).
 - Login fallbacks removed: no upper-cased student password, no
-  mentor/HOD name-as-password; `verify_password` rejects PBKDF2 hashes
-  under 10,000 iterations.
+  mentor/HOD name-as-password. Legacy low-iteration PBKDF2 hashes
+  (the old CSV importer seeded 1,000-iteration hashes) verify on login
+  and are immediately re-hashed with current parameters
+  (`security.needs_rehash`, login flow in `routers/auth.py`); wrong
+  passwords and malformed hashes are still rejected.
 - Login lockout (5 failed attempts / 15 min per IP+email) and slowapi rate
   limits on login/refresh/forgot/change-password, CSV import, and uploads.
 - Access tokens are revocable: logout and password change revoke the
@@ -245,10 +288,41 @@ dashboard; for anything beyond that, ship the logs somewhere durable.
 
 ## Persistence
 
-The store is **one JSON blob**: `db.StateSnapshot` (`mdcp_state` table)
-holds the entire workspace — users, students, teams, tasks, tickets,
-audit logs — serialised into a single `TEXT` column. Every mutation
-re-serialises and rewrites the whole row.
+The store is persisted in **per-entity tables** (`backend/app/db.py`):
+one table per collection — `users`, `students`, `teams`, `tasks`,
+`tickets`, `mentors`, `problems`, `departments`, `resources`,
+`announcements`, `notifications`, `audit_logs`, `uploads`, `settings`,
+`milestones`, `import_batches`, `revoked_refresh_tokens` — plus a
+`submissions` table derived from each team's embedded submission.
+Each row carries the full entity dict as JSON in a `payload` column
+(the API contract is dict-shaped) plus indexed scalar columns for the
+fields the app filters on (`team_id`, `status`, `email`, `role`, …),
+so the tables are queryable without parsing JSON.
+
+The in-memory `DataStore` (`store.py`) is unchanged as the API's source
+of truth, and the API contract is unchanged: all reads/writes still go
+through `store._export_state()` / `_apply_state()`, and
+`db.save_state()` / `db.load_state()` are the serialisation boundary
+between the store and the tables. Every mutation still rewrites the
+affected tables as one transaction (same cost profile as the old
+whole-blob rewrite); `store.save_to_db()` still skips no-op writes via
+its state hash.
+
+### Legacy JSON blob (migration source only)
+
+Before this change the whole workspace lived in one `mdcp_state` row
+(`db.StateSnapshot`). That blob is now **read-only**: `save_state`
+never writes it. An existing database migrates in either of two ways,
+both of which back the blob up first (copy to `mdcp_state_backup`,
+never deleted, first backup wins) and verify per-collection counts
+match before committing — a mismatch aborts and rolls back:
+
+1. **Automatic:** the first `load_state()` on an old database migrates
+   the blob into the tables and returns the migrated state.
+2. **Explicit / auditable:** `alembic upgrade head` (revision `0001`,
+   `backend/alembic/`, self-contained — see its docstring) or
+   `python -m scripts.migrate_to_tables [--backup blob.json] [--dry-run]`
+   from `backend/` with `DATABASE_URL` set.
 
 ### What was optimised in this pass (and what was not)
 
@@ -259,11 +333,7 @@ re-serialises and rewrites the whole row.
   `ensure_db_initialized()` explicitly from a startup/lifespan handler so
   the guarantee does not depend on import order — `db.py` exposes it for
   exactly that; it is a cheap no-op after the first call.
-- `db.py`: an index on `StateSnapshot.updated_at`
-  (`ix_mdcp_state_updated_at`) was added for forward compatibility. On a
-  single-row table it buys nothing measurable — it is documented here, not
-  relied on.
-- `store.py`: the audit log is capped at 500 entries (newest kept,
+- `store.py`: the audit log is capped at 5000 entries (newest kept,
   `AUDIT_LOG_MAX_ENTRIES`); it used to grow the blob without bound
   (audit §4.13).
 - `store.py`: `save_to_db()` now hashes the exported state (SHA-256 over
@@ -273,36 +343,23 @@ re-serialises and rewrites the whole row.
   with a return value (`True` if a write happened). A real mutation still
   always writes — the hash changes with it.
 
-### Why there is no full migration to per-entity tables yet
-
-A proper migration (SQLAlchemy models per entity, Alembic revisions,
-indexes on `teamId`/`status`, paginated queries) is the right fix for
-audit §4.5/P0-9, but it is deliberately **out of scope** for this pass:
-
-- **Single JSON blob:** all reads/writes go through
-  `store._export_state()` / `_apply_state()`; splitting it touches every
-  router.
-- **`/bootstrap` contract:** the frontend hydrates its whole workspace
-  from one blob-shaped payload; per-entity tables change what that
-  endpoint can promise about consistency.
-- **Risk:** a wrong migration on the only copy of the data (no backups
-  yet — see below) can corrupt or lose everything, with no rollback
-  besides the previous blob row.
-
-The proper migration, when it is scheduled: add Alembic, create one table
-per entity (`users`, `students`, `teams`, `tasks`, `tickets`, …) with
-foreign keys and indexes (`tasks.teamId`, `tickets.teamId`,
-`tickets.status`, `users.email` unique), backfill from the blob in a
-one-off migration script, keep the blob row as a rollback snapshot for one
-release, then delete the blob path. Until then, the mitigations above
-(cap, change-detection, once-only DDL) are the safe incremental steps.
+Deliberately NOT done in this pass: the routers still read/write the
+in-memory store rather than issuing per-entity ORM queries (the tables
+are the persistence layer; swapping the read path is a separate,
+higher-risk change), there are no SQL foreign keys between tables
+(entity dicts are schemaless JSON, so FKs would be cosmetic), and
+`users.email` is indexed but not a DB-level unique constraint (the
+store enforces uniqueness in `ensure_user_account` /
+`change_user_email`). The backup/restore endpoints and the demo-purge
+endpoint are unchanged in contract and now operate against the new
+tables via the store (verified by `test_backup_restore.py`,
+`test_purge_demo_data.py`, `test_per_entity_tables.py`).
 
 ## Backup & restore
 
-Backups exist since the PRD backend-admin pass (2026-12-09). The one
-remaining architectural item is the per-entity SQLAlchemy migration
-above — backups do not replace it; they are the safety net that makes
-attempting it survivable.
+Backups exist since the PRD backend-admin pass (2026-12-09). The
+per-entity table migration (see [Persistence](#persistence)) is done;
+backups remain the safety net for bulk imports and production changes.
 
 ### Download a backup (admin only)
 
@@ -331,7 +388,7 @@ first**):
    per-collection counts.
 2. **CLI:** `backend/scripts/restore_backup.py` — takes the backup file
    path, reads `DATABASE_URL` from the environment, and restores via the
-   app's own `app.db.load_state` / `save_state` (same single-row blob
+   app's own `app.db.load_state` / `save_state` (the per-entity tables
    the app reads). `--dry-run` reports per-collection counts
    (current → snapshot) without writing; a real restore needs
    `--confirm`. Restart the backend afterwards so its in-memory store
@@ -351,7 +408,7 @@ first**):
 
 ### What a backup does NOT cover
 
-The snapshot covers the database blob only. **Upload files are not in
+The snapshot covers the database tables only. **Upload files are not in
 it:** files stored on the local disk (`backend/uploads`) live on
 Render's ephemeral filesystem and are lost on redeploy/restart unless
 S3 is configured (`S3_BUCKET` / `S3_ACCESS_KEY_ID` /
@@ -364,34 +421,79 @@ will not bring the files back.
 
 Uploads are checked against an extension allow-list and magic bytes,
 but **no virus scanner is bundled**. `services/storage.py` provides
-an opt-in hook, `scan_upload()`, that shells out to `clamdscan` when
-`VIRUS_SCAN_ENABLED=true` (default `false`):
+an opt-in hook, `scan_upload()`, with two backends:
 
-- Disabled (default): documented no-op — the upload proceeds with
-  only the allow-list / magic-byte checks.
-- Enabled and `clamdscan` available: bytes are written to a temp file
-  and scanned. Exit 0 = clean; exit 1 = virus found, upload rejected;
-  any other exit code (scanner error) or a scan timeout is logged and
-  the upload is allowed — the scanner is optional infrastructure, so
-  a broken scanner must not take uploads down (fail open, loudly).
-- Enabled but `clamdscan` missing: logged as a warning, upload
-  proceeds.
+- **`CLAMAV_HOST` set (preferred):** the bytes are streamed to the
+  ClamAV daemon over TCP (`zINSTREAM`, default port `3310`) and the
+  scan **fails closed** — a `FOUND` verdict, a connection failure, a
+  timeout, or a garbled reply rejects the upload. An operator who
+  configures a scanner expects every upload to be scanned; silently
+  admitting unscanned files during an outage would defeat the point.
+  Run a daemon reachable from the app (`apt install clamav-daemon`,
+  or a `clamav/clamav` container) and set `CLAMAV_HOST`.
+- **`VIRUS_SCAN_ENABLED=true` without `CLAMAV_HOST` (legacy):** shells
+  out to `clamdscan`. Exit 0 = clean; exit 1 = virus found, upload
+  rejected; any other exit code (scanner error) or a scan timeout is
+  logged and the upload is allowed — the scanner is optional
+  infrastructure, so a broken scanner must not take uploads down
+  (fail open, loudly). Enabled but `clamdscan` missing: logged as a
+  warning, upload proceeds.
+- **Neither set (default):** documented no-op — the upload proceeds
+  with only the allow-list / magic-byte checks.
 
-To enable: install ClamAV on the host (`apt install clamav-daemon`,
-or the `clamdscan` binary on the Render host) and set
-`VIRUS_SCAN_ENABLED=true`. No scanner is bundled with this repo and
-no new dependency was added. ClamAV is not installed in the dev
-environment, so the scan path itself is untested end-to-end — the
-hook's no-op default and fail-open behaviour are what the suite
-covers.
+The TCP path is tested with a mocked ClamAV socket
+(`backend/tests/test_virus_scan.py`); ClamAV is not installed in the
+dev environment, so the scan path itself is untested end-to-end
+against a real daemon.
+
+## Reminders, analytics, GitHub checks, Excel import, notifications stream
+
+- **Reminders** — `GET /api/v1/admin/reminders` lists pending
+  reminders computed live from the at-risk conditions (PRD §11.3, same
+  `AT_RISK_NO_UPDATE_DAYS` / `AT_RISK_SUBMISSION_DEADLINE_DAYS`
+  thresholds as the dashboard flags; nothing is stored).
+  `POST /api/v1/admin/reminders/send` creates one in-app notification
+  per reminder for the team's mentor, and — only when SMTP is
+  configured — one digest email per mentor. Admin-only.
+- **Ticket SLA** — `GET /api/v1/admin/analytics/sla` reports
+  per-ticket first-response and resolution hours vs the configurable
+  targets (`SLA_FIRST_RESPONSE_HOURS` / `SLA_RESOLUTION_HOURS`,
+  defaults 24h / 72h), with a summary. Tickets whose timelines carry
+  no parseable timestamps are reported with null times and counted as
+  unmeasured, never guessed.
+- **Mentor workload** — `GET /api/v1/admin/analytics/mentor-workload`
+  reports per mentor: teams mentored, open tickets assigned, overdue
+  tasks on their teams. Sorted busiest first. Admin-only.
+- **GitHub checks** — `POST /api/v1/submissions/{team_id}/verify-github`
+  validates the team's submitted GitHub repo URL against the public
+  GitHub API (no token, 5 s timeout) and records the result as
+  `submission.githubCheck` (verified, default branch, last push). A
+  404 means "not found or private" — private repos stay as stored
+  links with that note. Rate limits and network failures are recorded,
+  not raised. Any role with access to the team may trigger it.
+- **Excel import** — `POST /api/v1/students/import/preview` accepts
+  `.xlsx` as well as `.csv`: the first sheet is parsed server-side
+  (first row = headers) and validated with exactly the same rules as
+  CSV; confirm works unchanged. A misnamed `.xlsx` is detected by
+  content sniffing.
+- **Notifications stream** — `GET /api/v1/notifications/stream?token=<access-token>`
+  is a lightweight SSE endpoint: one `snapshot` event with the
+  caller's unread notifications, then a `: ping` heartbeat every 25 s;
+  clients reconnect on drop for a fresh snapshot. The token is passed
+  as a query parameter because `EventSource` cannot set an
+  `Authorization` header. `GET /api/v1/notifications` (polling) remains
+  the fallback and returns the same data.
 
 ## Load test
 
 `backend/load_test.py` (stdlib + `httpx`, no locust) exercises the
 common read APIs — `GET /health`, `GET /api/v1/public/stats`, login +
-`GET /api/v1/bootstrap`, `GET /api/v1/teams`, `GET /api/v1/students` —
-with a configurable number of virtual users and reports per-endpoint
-p50/p95 latencies.
+`GET /api/v1/bootstrap`, `GET /api/v1/teams`, `GET /api/v1/students`,
+`GET /api/v1/tasks`, `GET /api/v1/tickets`, `GET /api/v1/mentors`,
+`GET /api/v1/problems`, `GET /api/v1/overview` — with a configurable
+number of virtual users and reports per-endpoint p50/p95 latencies.
+Explicit httpx connection limits let it push past ~100 users (the
+default 100-connection cap used to bind the run first).
 
 ```bash
 # 1. Throwaway SQLite server (never the live site, never Neon):
@@ -429,8 +531,19 @@ earlier run on the same box measured overall p95 118.3 ms, so treat
 these as a smoke-level baseline with wide run-to-run variance, not a
 production capacity claim: the database is the tiny demo seed, the
 server and the load generator shared one small VM, and Render + Neon
-will behave differently. No sustained-load, write-heavy, or
-1,000-user (PRD §9) run has been done yet.
+will behave differently.
+
+Scaled runs measured 2026-12-09 with the extended 10-endpoint mix
+(full table in `backend/LOAD_TEST_RESULTS.md`): throughput plateaus
+at ~71–78 req/s from 20 to 200 users while p50 latency grows from
+223 ms (20 users) to 2,047 ms (200 users) — the single uvicorn worker
+on this 1.5-CPU cell is saturated. The 500-user run breaks at login:
+382 of 500 workers never got a token (1,000 login 200s vs 774 login
+429s — the test-only `RATE_LIMIT_LOGIN=1000/15minutes` was
+exhausted), plus 51 read timeouts. No 1,000-user (PRD §9) run has
+been achieved locally; reaching it needs a multi-worker server, a
+separate load-generator machine, and a login strategy that does not
+trip the per-IP rate limit.
 
 ## PII
 
@@ -449,6 +562,40 @@ BFG) and a **force-push**, which has **not** been done and must not be
 done without explicit approval, because it rewrites every clone. Any
 credentials that were ever in the same history must be rotated as part of
 that operation.
+
+### Purging the CSV from git history (exact commands — DO NOT RUN without approval)
+
+The file's historical path is `backend/data/college_projects.csv`.
+Run these from a scratch directory, never inside a working checkout,
+and only after the force-push is explicitly approved:
+
+```bash
+# 1. Install git-filter-repo (once):  pip install git-filter-repo
+#    (BFG alternative: download bfg.jar from
+#    https://rtyley.github.io/bfg-repo-cleaner/ — step 2 then becomes
+#    java -jar bfg.jar --delete-files college_projects.csv mentormap-mirror.git)
+# 2. Fresh mirror clone of the repo:
+git clone --mirror https://github.com/praveen19-bit/MentorMap.git mentormap-mirror.git
+cd mentormap-mirror.git
+# 3. Remove the file from every commit in every branch/tag:
+git filter-repo --invert-paths --path backend/data/college_projects.csv --force
+# 4. Expire reflogs and repack so the purged blobs are really gone:
+git reflog expire --expire=now --all && git gc --prune=now --aggressive
+# 5. Force-push all rewritten refs (rewrites every clone):
+git push --force --all
+git push --force --tags
+# 6. Everyone discards their old clone and re-clones; delete the
+#    mirror clone afterwards. Verify with:
+#    git log --all --oneline -- backend/data/college_projects.csv
+#    (must print nothing) and confirm the file is absent from
+#    https://github.com/praveen19-bit/MentorMap history.
+```
+
+Also confirm no other PII file is in history first
+(`git log --all --name-only --pretty=format: | sort -u | grep -i -E 'csv|xlsx|dump|backup'`).
+The production Neon database already had its demo rows purged
+separately (2026-12-09, via a snapshot-backed direct delete) — that
+does not remove the CSV from git history.
 
 ## Privacy & retention
 
@@ -518,10 +665,12 @@ no Neon. It also raises the login/refresh rate limits for tests (the
 suite logs in dozens of times from one TestClient IP; the production
 `5/15minutes` login limit would 429 it).
 
-Coverage (135 tests):
+Coverage (210 tests):
 
-- auth: reset endpoint gone (404/405); login succeeds / wrong password
-  401 / unknown email also 401; unauthenticated requests 401.
+- auth: reset without a valid token fails (400); login succeeds /
+  wrong password 401 / unknown email also 401; unauthenticated
+  requests 401; legacy low-iteration hashes upgrade on login
+  (defensive only — production has none).
 - RBAC: a student gets `403` on another team's task/ticket and sees only
   their own team's tasks in list responses.
 - HOD scoping: a department head lists only their own department's
@@ -562,6 +711,31 @@ Coverage (135 tests):
   department/role audiences end-to-end; HOD-created draft resources
   (creator + admin only, publishable by the creator); a HOD cannot
   edit or delete another creator's resource.
+- admin reset flow end-to-end: admin reset -> temp password logs in
+  with `must_change_password` -> change password -> new password logs
+  in, temp password dead, reset + change audit-logged without leaking
+  the temp password (`test_admin_reset_e2e.py`).
+- purge end-to-end (`test_purge_e2e.py`): full demo seed + real
+  lookalike rows in every collection, one `POST
+  /api/v1/admin/purge-demo-data` leaves zero demo rows in all 11
+  collections (checked in the store, through the API, and after a
+  reload from the DB) while every real row — including same-id
+  lookalikes — survives. A repeat purge deletes nothing except the
+  first purge's own audit entry (its actor is the demo admin's name).
+- purge precision gaps (`test_purge_precision_gaps.py`, xfail):
+  the purge also deletes a real audit entry whose actor shares a demo
+  name, any user with an `@rvce.edu.in` email, and a real audit entry
+  that merely mentions a demo task/ticket id.
+- legacy-hash login (`test_legacy_hash_login.py`, INTENTIONALLY
+  FAILING): a 1,000-iteration PBKDF2 hash cannot log in. Defensive
+  test only — a live Neon read on 2026-12-09 verified all 1,159
+  production users have 100,000-iteration hashes, so this is not a
+  production bug; the earlier admin login failure was the wrong
+  email (prod admin logs in as literally `admin`).
+- API role journeys (`test_role_journeys_api.py`): student login ->
+  bootstrap -> create ticket; mentor login -> approve a pending task;
+  HOD login -> department-scoped overview; admin login -> overview ->
+  reset a password. Browser versions in `frontend/e2e/`.
 - at-risk: each of the five §11.3 conditions, configurable thresholds,
   `atRisk`/`atRiskReasons` on `GET /teams`, team detail, bootstrap,
   and `at_risk_teams` on `GET /overview`.
@@ -570,8 +744,34 @@ Coverage (135 tests):
   IP+email, normalises email case/whitespace, ignores attempts older
   than the window, and a successful login clears the counter; a
   locked-out account stays locked even with the right password until
-  the window clears; unauthenticated reset-password is rejected
-  (404/405).
+  the window clears; unauthenticated reset-password without a token
+  is rejected (400).
+- demo purge: seeded demo DB → purge → zero demo rows in every
+  collection (full fingerprint scan), real lookalike rows with reused
+  ids survive; milestones/settings/departments never touched.
+- email password reset: SMTP fake-server tests for both paths (no
+  SMTP = honest message + audit log, no token; SMTP = real link
+  emailed, single-use token, expiry, reissue revokes, send failure
+  stays generic); pending reset requests listed for admins until
+  resolved; unknown identifiers are told plainly.
+- virus scan: mocked ClamAV socket — clean allows, FOUND rejects,
+  unreachable/garbled replies fail closed; legacy clamdscan-missing
+  path stays fail-open; default is a no-op.
+- reminders: computed from the at-risk conditions on seeded data;
+  send creates mentor notifications, emails digests only when SMTP is
+  configured; admin-only.
+- GitHub checks: mocked GitHub API — public repo verified (branch +
+  last push recorded), 404 = not found or private, rate limit and
+  unreachable recorded, not raised; team-access enforced.
+- analytics: SLA hours computed from timestamped timelines vs
+  configurable targets, seed tickets unmeasured; mentor workload from
+  seeded data (teams, open tickets, overdue tasks).
+- Excel import: generated `.xlsx` previews/validates/confirms exactly
+  like CSV (including defaults, duplicates, bad years); CSV unchanged.
+- notifications stream + Sentry: SSE snapshot read off the endpoint's
+  body iterator (TestClient cannot consume an open stream; live
+  behaviour verified against uvicorn with curl); Sentry init is a
+  no-op without a DSN and warns when the SDK is missing.
 
 UI smoke test (`frontend/smoke.mjs`, `npm run smoke`): builds the
 frontend, serves `dist/` on localhost, and asserts the page loads
@@ -579,16 +779,16 @@ frontend, serves `dist/` on localhost, and asserts the page loads
 view strings (sign-in, admin users, clean-up demo data, backup &
 restore) and none of the banned strings (removed demo state-switcher,
 `DEMO_MODE`, fabricated demo links). It does **not** run the UI in a
-browser — see "still missing" below.
+browser — the browser tests are Playwright (`frontend/e2e/`,
+`npm run test:e2e`): landing/sign-in smoke plus one end-to-end
+journey per role (student, mentor, HOD, admin) against the real
+backend on a throwaway DB. API-level versions of the same journeys
+live in `backend/tests/test_role_journeys_api.py` so they also run
+under pytest.
 
 **Still missing:**
 
-- Browser-based UI tests (Playwright or similar): no test renders a
-  page, clicks sign-in, or exercises a role journey in a real browser.
-  The smoke test above is a build + string check, not a UI test.
-- End-to-end role journeys: a scripted student → mentor → HOD → admin
-  flow across the live API (submit, review, escalate, export) is not
-  automated.
+- Sustained-load and write-heavy runs (see `backend/LOAD_TEST_RESULTS.md`).
 - Large-file import live check: the 1,132-row college CSV import is
   covered only by the small sample import test; a full-size import
   against a throwaway DB has not been run.
@@ -669,28 +869,28 @@ the same helpers for submission URLs.
 ## Logging / monitoring — remaining work
 
 Request logging exists (one JSON line per request, see
-[Logs](#logs)), but there is **no structured application logging
-framework** (structlog), **no Sentry / error tracking**, **no metrics**,
-and **no uptime monitoring** beyond Render's `/health` check. Adding
-those is separate work; nothing was invented in `db.py` for it — logging
-belongs in `main.py`.
+[Logs](#logs)). **Sentry error tracking is now wired in
+(`app/monitoring.py`):** set `SENTRY_DSN` and install `sentry-sdk`
+(it is an optional dependency in `requirements.txt`) and uncaught
+exceptions are reported; with no DSN set (the default) it is a no-op
+and the app starts exactly as before. There is still **no structured
+application logging framework** (structlog), **no metrics**, and **no
+uptime monitoring** beyond Render's `/health` check.
 
 ## What is still missing
 
-- Token-based, emailed password reset (with single-use expiring tokens);
-  `forgot-password` is an honest stub until then — but admin password
-  reset (`POST /admin/users/{id}/reset-password`) and forgot-password
-  request logging now exist.
-- Full per-entity persistence + Alembic migrations (see
-  [Persistence](#persistence)). Backups now exist (see
-  [Backup & restore](#backup--restore)); enable PITR/scheduled backups
-  in the Neon dashboard as well.
-- No email/notifications provider; notifications are created in-app only.
-- Admin user management endpoints exist API-only (create/edit/role/
-  activate/deactivate/reset-password/delete); there is still no admin
-  Users UI in the frontend.
-- No pagination/search on several list endpoints beyond what the
-  state-machine workstream added for tasks/tickets/students.
+- Dependency updates / Dependabot / `pip-audit`; pinned deps are mid-2024.
 - `render.yaml` is backend-only (frontend served via `StaticFiles`); no
   separate static site / CDN, no staging environment.
-- Dependency updates / Dependabot / `pip-audit`; pinned deps are mid-2024.
+- No pagination/search on several list endpoints beyond what the
+  state-machine workstream added for tasks/tickets/students.
+
+Done in the full-features pass (2026-12-09, branch `full-features`):
+per-entity persistence + Alembic migrations (see
+[Persistence](#persistence)); Admin Users UI in the frontend, with
+sign-in help (`GET /api/v1/auth/signin-help`) and an Admin Users page
+note making clear the admin signs in with the username `admin`, not an
+email; Playwright UI tests + E2E role journeys; SMTP email password
+reset; ClamAV wiring; in-app reminders; GitHub repo verification;
+ticket SLA + mentor workload reports; `.xlsx` import; SSE live refresh
++ optional Sentry; purge precision fix (whole-entry fingerprints).

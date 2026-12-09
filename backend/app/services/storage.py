@@ -19,11 +19,18 @@ P0 hardening (audit 2026-12-09, section 3.9/3.10):
 ``apk``/``aab`` remain in the allow-list because they are the teams'
 actual deliverables, but they are stored as opaque bytes and served only
 as ``attachment`` with ``application/octet-stream``; the server never
-executes or sniffs them as code. Virus scanning is an opt-in hook:
-:func:`scan_upload` shells to ``clamdscan`` when
-``settings.virus_scan_enabled`` is true (ClamAV installed out of band);
-it is disabled by default and a documented no-op otherwise — no scanner
-is bundled and no new dependency was added.
+executes or sniffs them as code. Virus scanning is opt-in via
+:func:`scan_upload`:
+- ``CLAMAV_HOST`` set: the bytes are streamed to the ClamAV daemon
+  over TCP (``zINSTREAM``) and the scan FAILS CLOSED — a scanner
+  error, timeout or refused connection rejects the upload, because an
+  operator who configured a scanner expects every upload to be
+  scanned. See :func:`scan_upload`.
+- ``VIRUS_SCAN_ENABLED=true`` without ``CLAMAV_HOST``: the legacy
+  ``clamdscan`` subprocess path (fail open, loudly — see
+  :func:`scan_upload`).
+- neither set (default): documented no-op — only the allow-list /
+  magic-byte checks run.
 """
 from __future__ import annotations
 
@@ -32,6 +39,8 @@ import logging
 import os
 import re
 import shutil
+import socket
+import struct
 import subprocess
 import tempfile
 import unicodedata
@@ -228,26 +237,80 @@ async def read_and_validate_upload(
 # Virus-scan hook point (PRD §9 file safety; optional ClamAV integration)
 # ---------------------------------------------------------------------------
 
+def _scan_with_clamd_tcp(data: bytes, filename: str) -> None:
+    """Scan ``data`` against clamd over TCP (``zINSTREAM``).
+
+    FAILS CLOSED: any connection error, timeout, unexpected reply or
+    ``FOUND`` verdict raises :class:`InvalidUploadError` and the upload
+    is rejected. When an operator configures ``CLAMAV_HOST`` they expect
+    every upload to be scanned; silently admitting unscanned files
+    during a scanner outage would defeat the point. The daemon address
+    comes from ``settings.clamav_host`` / ``clamav_port``.
+    """
+    host = (settings.clamav_host or "").strip()
+    port = int(getattr(settings, "clamav_port", 3310) or 3310)
+    timeout = int(getattr(settings, "clamav_timeout_seconds", 30) or 30)
+    try:
+        sock = socket.create_connection((host, port), timeout=timeout)
+    except OSError as e:
+        logger.error("ClamAV connection failed for %s (%s:%s): %s", filename, host, port, e)
+        raise InvalidUploadError(
+            "Virus scan unavailable (ClamAV daemon unreachable); upload rejected"
+        ) from e
+    try:
+        sock.sendall(b"zINSTREAM\0")
+        for offset in range(0, len(data), 8192):
+            chunk = data[offset : offset + 8192]
+            sock.sendall(struct.pack(">I", len(chunk)) + chunk)
+        sock.sendall(struct.pack(">I", 0))
+        response = b""
+        while not response.endswith(b"\n"):
+            part = sock.recv(4096)
+            if not part:
+                break
+            response += part
+    except OSError as e:
+        logger.error("ClamAV scan I/O failed for %s: %s", filename, e)
+        raise InvalidUploadError("Virus scan failed; upload rejected") from e
+    finally:
+        sock.close()
+    text = response.decode("utf-8", "replace").strip()
+    if text.endswith("OK"):
+        return
+    if "FOUND" in text:
+        logger.warning("virus scan rejected upload %s: %s", filename, text)
+        raise InvalidUploadError("File failed the virus scan and was rejected")
+    logger.error("ClamAV unexpected reply for %s: %r", filename, text)
+    raise InvalidUploadError("Virus scan failed; upload rejected")
+
+
 def scan_upload(data: bytes, filename: str) -> None:
     """Virus-scan hook point for an upload's bytes.
 
-    Behaviour:
-    - ``virus_scan_enabled`` false (default): documented no-op — the
-      upload proceeds with only the allow-list / magic-byte checks.
-    - enabled and ``clamdscan`` available: the bytes are written to a
-      temp file and scanned. Exit 0 = clean; exit 1 = virus found, the
-      upload is rejected with :class:`InvalidUploadError`; any other
-      exit code (scanner error) is logged and the upload is allowed —
-      the scanner is optional infrastructure, so a broken scanner must
-      not take uploads down (fail open, loudly).
-    - enabled but ``clamdscan`` missing: logged as a warning and the
-      upload proceeds (same fail-open rule).
+    Behaviour (read at call time so tests can toggle it):
+    - ``CLAMAV_HOST`` set: TCP ``zINSTREAM`` scan against the daemon
+      (see :func:`_scan_with_clamd_tcp`) — FAILS CLOSED on any scanner
+      error, timeout or connection failure. Takes precedence over the
+      legacy path below when both are configured.
+    - ``virus_scan_enabled`` true (and no ``CLAMAV_HOST``): the bytes
+      are written to a temp file and scanned with ``clamdscan``.
+      Exit 0 = clean; exit 1 = virus found, the upload is rejected
+      with :class:`InvalidUploadError`; any other exit code (scanner
+      error) is logged and the upload is allowed — the scanner is
+      optional infrastructure, so a broken scanner must not take
+      uploads down (fail open, loudly).
+    - neither set (default): documented no-op — the upload proceeds
+      with only the allow-list / magic-byte checks.
 
-    To enable: install ClamAV on the host (``apt install clamav-daemon``,
-    or the ``clamdscan`` binary on the Render host) and set
-    ``VIRUS_SCAN_ENABLED=true``. No scanner is bundled with this repo
-    and no new dependency was added.
+    To enable the TCP path: run a ClamAV daemon reachable from the app
+    (``apt install clamav-daemon``, or a ``clamav/clamav`` container)
+    and set ``CLAMAV_HOST`` (and ``CLAMAV_PORT``, default 3310).
+    No scanner is bundled with this repo and no new dependency was
+    added.
     """
+    if (settings.clamav_host or "").strip():
+        _scan_with_clamd_tcp(data, filename)
+        return
     if not getattr(settings, "virus_scan_enabled", False):
         return
     clamdscan = shutil.which("clamdscan")

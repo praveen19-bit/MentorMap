@@ -22,6 +22,16 @@ Admin@123); the throwaway server seeds the 10-student demo dataset on
 first start, so the numbers below are for a tiny database — treat
 them as a smoke-level baseline, not a production capacity claim
 (see README "Load test").
+
+Scaled runs (measured 2026-12-09 on this 1.5-CPU sandbox, server and
+generator sharing the box, single-process uvicorn + SQLite): the
+script was extended with the full hot read mix (tasks, tickets,
+mentors, problems, overview) and explicit connection limits so it can
+push past the default 100-connection httpx cap. See
+``backend/LOAD_TEST_RESULTS.md`` for the measured table. The PRD §9
+target is 1,000 concurrent users; the local runs below are the
+closest this box gets — the bottleneck is the single uvicorn worker
+and the shared CPU, not the endpoint logic.
 """
 from __future__ import annotations
 
@@ -37,13 +47,21 @@ DEFAULT_BASE_URL = "http://127.0.0.1:8123"
 ADMIN_EMAIL = "admin@rvce.edu.in"
 ADMIN_PASSWORD = "Admin@123"
 
-# (name, method, path, needs_auth) — the hot read paths.
+# (name, method, path, needs_auth) — the hot read paths, extended
+# 2026-12-09 toward the PRD §9 1,000-user target: the full read mix a
+# signed-in user hits (bootstrap, directory lists, tasks, tickets,
+# overview), not just the three lists the original script covered.
 ROUTES = [
     ("health", "GET", "/health", False),
     ("public_stats", "GET", "/api/v1/public/stats", False),
     ("bootstrap", "GET", "/api/v1/bootstrap", True),
     ("teams", "GET", "/api/v1/teams", True),
     ("students", "GET", "/api/v1/students", True),
+    ("tasks", "GET", "/api/v1/tasks", True),
+    ("tickets", "GET", "/api/v1/tickets", True),
+    ("mentors", "GET", "/api/v1/mentors", True),
+    ("problems", "GET", "/api/v1/problems", True),
+    ("overview", "GET", "/api/v1/overview", True),
 ]
 
 
@@ -63,11 +81,18 @@ async def _worker(
     deadline: float,
     results: dict[str, list[float]],
     errors: dict[str, int],
+    max_connections: int,
 ) -> None:
     # trust_env=False: the sandbox sets HTTP(S)_PROXY env vars whose
     # IPv6 no_proxy entries (e.g. "[::1]") httpx cannot parse as URL
     # patterns, and the target is a local throwaway server anyway.
-    async with httpx.AsyncClient(base_url=base_url, timeout=10.0, trust_env=False) as client:
+    # Explicit connection limits: httpx defaults to 100 total
+    # connections, which caps the run long before the server does when
+    # --users goes past ~100.
+    limits = httpx.Limits(max_connections=max_connections, max_keepalive_connections=max_connections)
+    async with httpx.AsyncClient(
+        base_url=base_url, timeout=10.0, trust_env=False, limits=limits
+    ) as client:
         token = None
         # Login is rate-limited per IP by design (10/15min default), so
         # a burst of workers can 429; retry a few times. For a clean
@@ -120,7 +145,7 @@ async def main() -> int:
     started = time.monotonic()
     await asyncio.gather(
         *(
-            _worker(w, args.base_url, deadline, results, errors)
+            _worker(w, args.base_url, deadline, results, errors, max(100, args.users * 2))
             for w in range(args.users)
         )
     )

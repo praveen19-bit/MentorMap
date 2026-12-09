@@ -23,6 +23,9 @@ from ..security import (
     visible_team_ids,
 )
 from ..services import storage
+from ..services.analytics import mentor_workload_report, ticket_sla_report
+from ..services.email import send_email, smtp_configured
+from ..services.reminders import build_reminders, reminder_thresholds
 from ..services.storage import (
     InvalidUploadError,
     UploadTooLargeError,
@@ -703,6 +706,162 @@ def export_submissions_csv(
          "Demo Video", "Status", "Feedback", "Submitted At", "Submitted By", "Version"],
         rows,
     )
+
+
+# ---------------------------------------------------------------------------
+# In-app reminders (at-risk derived) + ticket SLA / mentor workload
+# analytics + pending password-reset requests
+# ---------------------------------------------------------------------------
+
+@router.get("/admin/reminders")
+def list_reminders(current_user: dict[str, Any] = Depends(require_role("admin"))) -> dict[str, Any]:
+    """Pending reminders, computed live from the at-risk conditions
+    (PRD §11.3 — same thresholds as the dashboard's at-risk flags:
+    ``AT_RISK_NO_UPDATE_DAYS`` / ``AT_RISK_SUBMISSION_DEADLINE_DAYS``,
+    both default 7). One reminder per at-risk reason per team. Nothing
+    is stored: re-reading recomputes from the current state."""
+    items = build_reminders(store)
+    return {
+        "items": items,
+        "total": len(items),
+        "thresholds": reminder_thresholds(),
+        "email_configured": smtp_configured(),
+    }
+
+
+@router.post("/admin/reminders/send")
+def send_reminders(current_user: dict[str, Any] = Depends(require_role("admin"))) -> dict[str, Any]:
+    """Deliver the pending reminders.
+
+    Always: one in-app notification per reminder, addressed to the
+    team's mentor (teams without a mentor are listed in the response
+    as skipped). Only when SMTP is configured: one digest email per
+    mentor listing their teams' reminders. Returns counts so the
+    dashboard can say what happened; the send is audit-logged.
+    """
+    reminders = build_reminders(store)
+    by_mentor: dict[str, list[dict[str, Any]]] = {}
+    skipped_no_mentor = 0
+    notifications_created = 0
+    for rem in reminders:
+        mentor_id = rem.get("mentorId")
+        if not mentor_id:
+            skipped_no_mentor += 1
+            continue
+        by_mentor.setdefault(mentor_id, []).append(rem)
+        store.add_notification(
+            mentor_id,
+            f"Reminder — {rem['teamName']}: {rem['message']}",
+        )
+        notifications_created += 1
+    emails_sent = 0
+    email_configured = smtp_configured()
+    if email_configured:
+        for mentor_id, items in by_mentor.items():
+            mentor = next((m for m in store.mentors if m["id"] == mentor_id), None)
+            email = (mentor or {}).get("email", "")
+            if not email:
+                continue
+            lines = "\n".join(f"- {r['teamName']} ({r['teamId']}): {r['message']}" for r in items)
+            try:
+                send_email(
+                    email,
+                    "MDCP reminders: teams needing attention",
+                    "The following teams need attention:\n\n" + lines + "\n",
+                )
+                emails_sent += 1
+            except Exception as e:  # noqa: BLE001 — one bad address must not abort the rest
+                import logging
+
+                logging.getLogger(__name__).warning("reminder email failed for %s: %s", email, e)
+    store.log_audit(
+        current_user["name"],
+        "send_reminders",
+        "admin",
+        f"Sent {notifications_created} reminder notifications "
+        f"({emails_sent} emails, SMTP {'configured' if email_configured else 'not configured'}; "
+        f"{skipped_no_mentor} reminders skipped — no mentor assigned)",
+    )
+    return {
+        "reminders": len(reminders),
+        "notifications_created": notifications_created,
+        "emails_sent": emails_sent,
+        "email_configured": email_configured,
+        "skipped_no_mentor": skipped_no_mentor,
+    }
+
+
+@router.get("/admin/analytics/sla")
+def ticket_sla(current_user: dict[str, Any] = Depends(require_role("admin"))) -> dict[str, Any]:
+    """Ticket response/resolution times vs the configurable SLA targets
+    (env vars ``SLA_FIRST_RESPONSE_HOURS`` / ``SLA_RESOLUTION_HOURS``,
+    defaults 24h / 72h). Tickets without parseable timeline timestamps
+    are reported with null times and counted as unmeasured."""
+    return ticket_sla_report(store)
+
+
+@router.get("/admin/analytics/mentor-workload")
+def mentor_workload(current_user: dict[str, Any] = Depends(require_role("admin"))) -> dict[str, Any]:
+    """Per-mentor workload: teams mentored, open tickets assigned, and
+    overdue tasks on their teams. Sorted by open tickets + overdue
+    tasks, highest first."""
+    return mentor_workload_report(store)
+
+
+@router.get("/admin/password-reset-requests")
+def list_password_reset_requests(
+    current_user: dict[str, Any] = Depends(require_role("admin")),
+) -> dict[str, Any]:
+    """Pending ``password_reset_requested`` audit entries (FR-AUTH-04).
+
+    A request is pending until an admin resets that user's password
+    (``reset_password`` audit entry) or the user changes it themselves
+    (``change_password``) after the request. Requests for unknown
+    identifiers stay pending — an admin must follow up. Only the
+    latest request per identifier is listed. Used by the admin
+    dashboard; the admin then resets via
+    ``POST /admin/users/{id}/reset-password``.
+    """
+    # Resolution events: (entity=user_id, index in the log). The log is
+    # newest-first, so a reset at a LOWER index than a request was
+    # logged AFTER it. Index order — not the minute-precision "at"
+    # timestamps — decides resolution: a reset and a request in the
+    # same minute must not resolve each other.
+    resolutions: list[tuple[str, int]] = [
+        (e.get("entity", ""), i)
+        for i, e in enumerate(store.audit_logs)
+        if e.get("action") in ("reset_password", "change_password")
+    ]
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for req_index, entry in enumerate(store.audit_logs):
+        if entry.get("action") != "password_reset_requested":
+            continue
+        identifier = entry.get("actor", "")
+        if not identifier or identifier in seen:
+            continue
+        seen.add(identifier)
+        user = store.find_user_by_email(identifier) or store.users_by_id.get(identifier.upper())
+        user_id = user["id"] if user else None
+        requested_at = entry.get("at", "")
+        resolved = any(
+            entity == user_id and res_index < req_index
+            for entity, res_index in resolutions
+            if user_id is not None
+        )
+        if resolved:
+            continue
+        items.append(
+            {
+                "identifier": identifier,
+                "user_id": user_id,
+                "user_name": user.get("name") if user else None,
+                "email": user.get("email") if user else None,
+                "requested_at": requested_at,
+                "status": "pending",
+            }
+        )
+    return {"items": items, "total": len(items)}
 
 
 @router.get("/notifications")

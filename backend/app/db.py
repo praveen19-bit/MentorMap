@@ -1,15 +1,61 @@
-"""SQLAlchemy database layer supporting SQLite (local) and Neon PostgreSQL (production)."""
+"""SQLAlchemy database layer supporting SQLite (local) and Neon PostgreSQL (production).
+
+Per-entity tables (2026-12-09, ``ff-core``) replace the single JSON blob
+that used to hold the whole workspace in one ``mdcp_state`` row:
+
+- One table per collection: ``users``, ``students``, ``teams``, ``tasks``,
+  ``tickets``, ``mentors``, ``problems``, ``departments``, ``resources``,
+  ``announcements``, ``notifications``, ``audit_logs``, ``uploads``,
+  ``settings``, ``milestones``, ``import_batches``,
+  ``revoked_refresh_tokens`` — plus ``submissions`` (one row per team
+  submission, derived from the ``submission`` dict embedded in each team)
+  and the legacy ``mdcp_state`` / ``mdcp_state_backup`` tables below.
+- Each row carries the full entity dict as JSON in a ``payload`` column
+  (the API contract is dict-shaped, and entity fields evolve faster than
+  a rigid column set) PLUS indexed scalar columns for the fields the app
+  actually filters/joins on (``team_id``, ``status``, ``email``, ``role``,
+  ...), so the tables are queryable without parsing JSON.
+- The in-memory ``DataStore`` (``store.py``) is unchanged as the API's
+  source of truth; ``save_state`` / ``load_state`` are now the
+  serialisation boundary between that store and these tables. Every
+  mutation still rewrites the affected tables (same cost profile as the
+  old whole-blob rewrite); ``store.save_to_db`` still skips no-op writes
+  via its state hash.
+
+Legacy blob: ``StateSnapshot`` (``mdcp_state``) is now READ-ONLY. If a
+database still has only the blob (pre-migration production), the first
+``load_state()`` migrates it: the blob is copied to
+``mdcp_state_backup`` first, then split into per-entity rows, and the
+counts are verified (see ``migrate_legacy_blob``). ``save_state`` never
+writes the blob any more. The Alembic revision
+``0001_per_entity_tables`` does the same migration explicitly for
+deploys; both paths keep the blob as a backup and never delete it.
+"""
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from sqlalchemy import DateTime, Index, String, Text, create_engine
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Index,
+    Integer,
+    String,
+    Text,
+    create_engine,
+    delete,
+    func,
+    select,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from .config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_db_url(raw_url: str) -> str:
@@ -37,7 +83,15 @@ class Base(DeclarativeBase):
     pass
 
 
+# ---------------------------------------------------------------------------
+# Legacy blob tables (read-only since the per-entity migration)
+# ---------------------------------------------------------------------------
+
+
 class StateSnapshot(Base):
+    """The old single-row JSON blob (``mdcp_state``). Kept so existing
+    databases can be migrated; ``save_state`` no longer writes it."""
+
     __tablename__ = "mdcp_state"
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -48,22 +102,186 @@ class StateSnapshot(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
-    # Single-row table (one row per key, normally just "default"), so this
-    # index is near-useless today and exists only for forward compatibility
-    # (e.g. per-key snapshots / pruning by age). The real fix for query
-    # performance is per-entity tables + Alembic — see README "Persistence".
     __table_args__ = (Index("ix_mdcp_state_updated_at", "updated_at"),)
 
 
-# DDL is run once, not on every load/save. Previously load_state() and
-# save_state() each called init_db() (create_all) on every call, so every
-# mutation paid for a DDL round-trip. create_all() itself is idempotent, but
-# calling it per request is wasteful and hides real schema errors.
-# Call ensure_db_initialized() once at app startup instead — e.g. from a
-# FastAPI lifespan/startup handler in main.py (main.py is owned by another
-# workstream; see README). It is also called once at import time below so
-# importing this module is enough to guarantee the table exists, and the
-# guard below makes repeated calls a cheap no-op.
+class StateBackup(Base):
+    """Backup copy of a migrated blob (``mdcp_state_backup``).
+
+    Written once, before the blob is split into per-entity rows, and
+    never overwritten (a second migration attempt keeps the first
+    backup). The original ``mdcp_state`` row is also left in place.
+    """
+
+    __tablename__ = "mdcp_state_backup"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+    migrated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Per-entity tables. ``payload`` is the full entity dict as JSON; the
+# extra columns are indexed scalars extracted from it for querying.
+# ---------------------------------------------------------------------------
+
+
+class UserRow(Base):
+    __tablename__ = "users"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    email: Mapped[Optional[str]] = mapped_column(String(255), index=True)
+    role: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    dept: Mapped[Optional[str]] = mapped_column(String(128))
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class StudentRow(Base):
+    __tablename__ = "students"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    email: Mapped[Optional[str]] = mapped_column(String(255), index=True)
+    dept: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    team_id: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class TeamRow(Base):
+    __tablename__ = "teams"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    mentor_id: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    dept: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    problem_id: Mapped[Optional[str]] = mapped_column(String(128))
+    status: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class TaskRow(Base):
+    __tablename__ = "tasks"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    team_id: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    status: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class TicketRow(Base):
+    __tablename__ = "tickets"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    team_id: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    status: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    priority: Mapped[Optional[str]] = mapped_column(String(64))
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class MentorRow(Base):
+    __tablename__ = "mentors"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    email: Mapped[Optional[str]] = mapped_column(String(255), index=True)
+    dept: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ProblemRow(Base):
+    __tablename__ = "problems"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    title: Mapped[Optional[str]] = mapped_column(String(255))
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class DepartmentRow(Base):
+    __tablename__ = "departments"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name: Mapped[Optional[str]] = mapped_column(String(255))
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ResourceRow(Base):
+    __tablename__ = "resources"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    category: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class AnnouncementRow(Base):
+    __tablename__ = "announcements"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    audience: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class NotificationRow(Base):
+    __tablename__ = "notifications"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    unread: Mapped[Optional[bool]] = mapped_column(Boolean)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class AuditLogRow(Base):
+    """Audit entries have no id in the state dict, so the row key is an
+    auto-increment ``seq``; list order is preserved by ``seq``."""
+
+    __tablename__ = "audit_logs"
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor: Mapped[Optional[str]] = mapped_column(String(255), index=True)
+    action: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    entity: Mapped[Optional[str]] = mapped_column(String(255))
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class UploadRow(Base):
+    __tablename__ = "uploads"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    team_id: Mapped[Optional[str]] = mapped_column(String(128), index=True)
+    uploaded_by: Mapped[Optional[str]] = mapped_column(String(128))
+    filename: Mapped[Optional[str]] = mapped_column(String(255))
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class SettingsRow(Base):
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class MilestoneRow(Base):
+    __tablename__ = "milestones"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name: Mapped[Optional[str]] = mapped_column(String(255))
+    weight: Mapped[Optional[int]] = mapped_column(Integer)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ImportBatchRow(Base):
+    __tablename__ = "import_batches"
+    batch_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class RevokedTokenRow(Base):
+    __tablename__ = "revoked_refresh_tokens"
+    jti: Mapped[str] = mapped_column(String(128), primary_key=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class SubmissionRow(Base):
+    """Derived mirror of the ``submission`` dict embedded in each team
+    (there is no top-level submissions collection in the state dict).
+    Populated from ``team["submission"]`` on every save / migration;
+    the teams table remains authoritative on load."""
+
+    __tablename__ = "submissions"
+    team_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    status: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    github_url: Mapped[Optional[str]] = mapped_column(String(512))
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# DDL (unchanged contract: create once, cheap no-op after the first call)
+# ---------------------------------------------------------------------------
+
 _init_lock = threading.Lock()
 _db_initialized = False
 
@@ -89,22 +307,253 @@ def init_db() -> None:
 ensure_db_initialized()
 
 
+# ---------------------------------------------------------------------------
+# State <-> tables mapping
+# ---------------------------------------------------------------------------
+
+
+def _dump(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _load(raw: str) -> Any:
+    return json.loads(raw)
+
+
+def _str(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _int(value: Any) -> Optional[int]:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+# state key -> (model, id attribute, id extractor, {column: extractor})
+_LIST_SPECS: dict[str, tuple[Any, str, Callable[[dict[str, Any]], Optional[str]], dict[str, Callable[[dict[str, Any]], Any]]]] = {
+    "users": (UserRow, "id", lambda d: _str(d.get("id")), {"email": lambda d: _str(d.get("email")), "role": lambda d: _str(d.get("role")), "dept": lambda d: _str(d.get("dept"))}),
+    "students": (StudentRow, "id", lambda d: _str(d.get("id")), {"email": lambda d: _str(d.get("email")), "dept": lambda d: _str(d.get("dept")), "team_id": lambda d: _str(d.get("teamId"))}),
+    "teams": (TeamRow, "id", lambda d: _str(d.get("id")), {"mentor_id": lambda d: _str(d.get("mentorId")), "dept": lambda d: _str(d.get("dept")), "problem_id": lambda d: _str(d.get("problemId")), "status": lambda d: _str(d.get("status"))}),
+    "tasks": (TaskRow, "id", lambda d: _str(d.get("id")), {"team_id": lambda d: _str(d.get("teamId")), "status": lambda d: _str(d.get("status"))}),
+    "tickets": (TicketRow, "id", lambda d: _str(d.get("id")), {"team_id": lambda d: _str(d.get("teamId")), "status": lambda d: _str(d.get("status")), "priority": lambda d: _str(d.get("priority"))}),
+    "mentors": (MentorRow, "id", lambda d: _str(d.get("id")), {"email": lambda d: _str(d.get("email")), "dept": lambda d: _str(d.get("dept"))}),
+    "problems": (ProblemRow, "id", lambda d: _str(d.get("id")), {"title": lambda d: _str(d.get("title"))}),
+    "departments": (DepartmentRow, "id", lambda d: _str(d.get("id")), {"name": lambda d: _str(d.get("name"))}),
+    "resources": (ResourceRow, "id", lambda d: _str(d.get("id")), {"category": lambda d: _str(d.get("category"))}),
+    "announcements": (AnnouncementRow, "id", lambda d: _str(d.get("id")), {"audience": lambda d: _str(d.get("audience"))}),
+    "notifications": (NotificationRow, "id", lambda d: _str(d.get("id")), {"user_id": lambda d: _str(d.get("userId")), "unread": lambda d: bool(d.get("unread")) if d.get("unread") is not None else None}),
+    "uploads": (UploadRow, "id", lambda d: _str(d.get("id")), {"team_id": lambda d: _str(d.get("teamId")), "uploaded_by": lambda d: _str(d.get("uploaded_by")), "filename": lambda d: _str(d.get("filename"))}),
+    "milestones": (MilestoneRow, "id", lambda d: _str(d.get("id")), {"name": lambda d: _str(d.get("name")), "weight": lambda d: _int(d.get("weight"))}),
+}
+
+#: Every model whose rows are fully replaced by ``write_state``.
+_ALL_ROW_MODELS: tuple[Any, ...] = (
+    UserRow,
+    StudentRow,
+    TeamRow,
+    TaskRow,
+    TicketRow,
+    MentorRow,
+    ProblemRow,
+    DepartmentRow,
+    ResourceRow,
+    AnnouncementRow,
+    NotificationRow,
+    AuditLogRow,
+    UploadRow,
+    SettingsRow,
+    MilestoneRow,
+    ImportBatchRow,
+    RevokedTokenRow,
+    SubmissionRow,
+)
+
+
+def state_counts(state: dict[str, Any]) -> dict[str, int]:
+    """Per-collection row counts for a state dict (migration verification)."""
+    counts: dict[str, int] = {}
+    for key in _LIST_SPECS:
+        counts[key] = len(state.get(key) or [])
+    counts["audit_logs"] = len(state.get("audit_logs") or [])
+    counts["revoked_refresh_jtis"] = len(state.get("revoked_refresh_jtis") or [])
+    counts["import_batches"] = len(state.get("import_batches") or {})
+    counts["submissions"] = sum(
+        1
+        for t in (state.get("teams") or [])
+        if isinstance(t.get("submission"), dict) and t.get("submission")
+    )
+    counts["settings"] = 1 if state.get("settings") else 0
+    return counts
+
+
+def write_state(session: Any, state: dict[str, Any]) -> None:
+    """Replace every per-entity table's rows with ``state`` (in-session,
+    no commit — the caller owns the transaction).
+
+    Delete-then-insert per table: the store is still written as a whole
+    (same as the old blob rewrite), so a save is atomic and a crash
+    mid-save cannot leave half-old / half-new rows behind.
+    """
+    for model in _ALL_ROW_MODELS:
+        session.execute(delete(model))
+    session.add(SettingsRow(key="default", payload=_dump(state.get("settings") or {})))
+    for key, (model, id_attr, id_fn, extras) in _LIST_SPECS.items():
+        seen_ids: set[str] = set()
+        for item in state.get(key) or []:
+            if not isinstance(item, dict):
+                continue
+            item_id = id_fn(item)
+            if item_id is None:
+                continue
+            # The in-memory lists can hold duplicate ids (the purge test
+            # deliberately plants real rows that share a demo row's id, so
+            # the purge can prove id+name matching). The tables enforce
+            # a primary key, so keep the FIRST row per id — that matches
+            # the store getters (``get_student`` etc. return the first
+            # match) and a later read returns exactly what the API saw.
+            if item_id in seen_ids:
+                continue
+            seen_ids.add(item_id)
+            row_kwargs: dict[str, Any] = {id_attr: item_id, "payload": _dump(item)}
+            for col, fn in extras.items():
+                row_kwargs[col] = fn(item)
+            session.add(model(**row_kwargs))
+    for entry in state.get("audit_logs") or []:
+        if not isinstance(entry, dict):
+            continue
+        session.add(
+            AuditLogRow(
+                actor=_str(entry.get("actor")),
+                action=_str(entry.get("action")),
+                entity=_str(entry.get("entity")),
+                payload=_dump(entry),
+            )
+        )
+    for jti in sorted(state.get("revoked_refresh_jtis") or []):
+        session.add(RevokedTokenRow(jti=str(jti), payload=_dump(str(jti))))
+    for batch_id, rows in (state.get("import_batches") or {}).items():
+        session.add(ImportBatchRow(batch_id=str(batch_id), payload=_dump(rows)))
+    seen_teams: set[str] = set()
+    for team in state.get("teams") or []:
+        submission = team.get("submission") if isinstance(team, dict) else None
+        if isinstance(submission, dict) and submission:
+            team_id = str(team.get("id"))
+            if team_id in seen_teams:
+                continue
+            seen_teams.add(team_id)
+            session.add(
+                SubmissionRow(
+                    team_id=team_id,
+                    status=_str(submission.get("status")),
+                    github_url=_str(submission.get("githubUrl")),
+                    payload=_dump(submission),
+                )
+            )
+    session.flush()
+
+
+def _table_total(session: Any) -> int:
+    total = 0
+    for model in _ALL_ROW_MODELS:
+        total += session.execute(select(func.count()).select_from(model)).scalar() or 0
+    return total
+
+
+def read_state(session: Any) -> Optional[dict[str, Any]]:
+    """Rebuild the state dict from the per-entity tables.
+
+    Returns ``None`` when the tables are completely empty (fresh DB —
+    the caller then seeds, exactly as the old ``load_state`` returning
+    ``None`` did). The teams table is authoritative for submissions.
+    """
+    if _table_total(session) == 0:
+        return None
+    state: dict[str, Any] = {}
+    settings_row = session.get(SettingsRow, "default")
+    state["settings"] = _load(settings_row.payload) if settings_row else {}
+    for key, (model, _id_attr, _id_fn, _extras) in _LIST_SPECS.items():
+        rows = session.execute(select(model)).scalars().all()
+        state[key] = [_load(row.payload) for row in rows]
+    audit_rows = session.execute(select(AuditLogRow).order_by(AuditLogRow.seq)).scalars().all()
+    state["audit_logs"] = [_load(row.payload) for row in audit_rows]
+    revoked_rows = session.execute(select(RevokedTokenRow)).scalars().all()
+    state["revoked_refresh_jtis"] = sorted(row.jti for row in revoked_rows)
+    batch_rows = session.execute(select(ImportBatchRow)).scalars().all()
+    state["import_batches"] = {row.batch_id: _load(row.payload) for row in batch_rows}
+    return state
+
+
+def migrate_legacy_blob(session: Any, data: dict[str, Any], key: str = "default") -> dict[str, Any]:
+    """Split a legacy blob ``data`` into the per-entity tables (in-session,
+    no commit — the caller owns the transaction).
+
+    The blob is first copied to ``mdcp_state_backup`` (kept if one
+    already exists — the first backup wins) and the original
+    ``mdcp_state`` row is left in place. Returns a verification report:
+    per-collection counts before/after, whether they match, and any
+    mismatches. Raises ``ValueError`` on a count mismatch so the caller
+    can roll back instead of shipping a half-migrated store.
+    """
+    counts_before = state_counts(data)
+    if session.get(StateBackup, key) is None:
+        session.add(StateBackup(key=key, payload=_dump(data), migrated_at=datetime.now(timezone.utc)))
+    write_state(session, data)
+    after = read_state(session)
+    counts_after = state_counts(after or {})
+    mismatches = [
+        f"{name}: blob={counts_before.get(name, 0)} tables={counts_after.get(name, 0)}"
+        for name in sorted(set(counts_before) | set(counts_after))
+        if counts_before.get(name, 0) != counts_after.get(name, 0)
+    ]
+    report = {
+        "migrated": True,
+        "source": "mdcp_state",
+        "backup": "mdcp_state_backup",
+        "counts_before": counts_before,
+        "counts_after": counts_after,
+        "matched": not mismatches,
+        "mismatches": mismatches,
+    }
+    if mismatches:
+        raise ValueError(f"legacy blob migration count mismatch: {'; '.join(mismatches)}")
+    logger.info("migrated legacy mdcp_state blob to per-entity tables: %s", report)
+    return report
+
+
 def load_state(key: str = "default") -> Optional[dict[str, Any]]:
-    with SessionLocal() as db:
-        row = db.get(StateSnapshot, key)
+    """Load the workspace state from the per-entity tables.
+
+    If the tables are empty but a legacy ``mdcp_state`` blob exists,
+    migrate it first (backup + split + count verification) and return
+    the migrated state. Returns ``None`` only for a genuinely fresh
+    database (no tables, no blob) — the store then seeds.
+    """
+    with SessionLocal() as session:
+        state = read_state(session)
+        if state is not None:
+            return state
+        row = session.get(StateSnapshot, key)
         if row is None:
             return None
-        return json.loads(row.payload)
+        data = _load(row.payload)
+        migrate_legacy_blob(session, data, key=key)
+        session.commit()
+        return read_state(session)
 
 
 def save_state(data: dict[str, Any], key: str = "default") -> None:
-    serialized = json.dumps(data, ensure_ascii=False)
-    with SessionLocal() as db:
-        row = db.get(StateSnapshot, key)
-        if row is None:
-            row = StateSnapshot(key=key, payload=serialized, updated_at=datetime.now(timezone.utc))
-            db.add(row)
-        else:
-            row.payload = serialized
-            row.updated_at = datetime.now(timezone.utc)
-        db.commit()
+    """Persist a state dict into the per-entity tables (one transaction).
+
+    ``key`` is accepted for backwards compatibility with the old blob
+    API and ignored — there is a single workspace, hence a single set
+    of tables. The legacy blob is deliberately NOT updated here; it is
+    a migration source / backup only (see module docstring).
+    """
+    with SessionLocal() as session:
+        write_state(session, data)
+        session.commit()
