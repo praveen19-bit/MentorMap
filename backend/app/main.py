@@ -262,5 +262,10 @@ def bootstrap(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[
 
 
 _frontend_dir = Path(__file__).resolve().parents[2] / "frontend"
-if _frontend_dir.is_dir():
-    app.mount("/", StaticFiles(directory=_frontend_dir, html=True), name="static")
+# Serve the committed Vite build (frontend/dist) when present; fall back to
+# the legacy single-file frontend/ otherwise. /health and /api routes are
+# registered above, so this catch-all mount never shadows them.
+_dist_dir = _frontend_dir / "dist"
+_static_dir = _dist_dir if (_dist_dir / "index.html").is_file() else _frontend_dir
+if _static_dir.is_dir():
+    app.mount("/", StaticFiles(directory=_static_dir, html=True), name="static")
