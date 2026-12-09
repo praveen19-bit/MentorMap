@@ -122,6 +122,18 @@ def list_audit_logs(current_user: dict[str, Any] = Depends(require_role("admin",
     return {"items": store.audit_logs, "total": len(store.audit_logs)}
 
 
+@router.post("/admin/purge-demo-data")
+def purge_demo_data_endpoint(current_user: dict[str, Any] = Depends(require_role("admin"))) -> dict[str, Any]:
+    """One-off cleanup of the demo seed rows that leaked into the live
+    database (see app/demo_purge.py). Admin-only and rate-limited in
+    main.py like the other admin writes (5/min). Idempotent: a second
+    call deletes nothing. Returns a per-collection report of what was
+    deleted. Milestones, settings and departments are never touched."""
+    from ..demo_purge import purge_demo_data
+
+    return purge_demo_data(store, actor=current_user["name"])
+
+
 @router.get("/settings")
 def get_settings(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     return store.settings

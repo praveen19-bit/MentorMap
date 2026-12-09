@@ -39,7 +39,7 @@ from app.main import app
 from app.store import DataStore, store
 from fastapi.testclient import TestClient
 
-# Demo-seed accounts (store.reset() seed users; passwords are the documented
+# Demo-seed accounts (scripts/seed_demo.py; passwords are the documented
 # demo passwords, local-dev only).
 STUDENT_EMAIL = "aarav.sharma@rvce.edu.in"
 STUDENT_PASSWORD = "Student@123"
