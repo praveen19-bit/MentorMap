@@ -308,7 +308,6 @@ h1 br { display: none }
 .motion-seg-pill { position: absolute; z-index: 0; pointer-events: none }
 .seg.w { background: var(--card2) }
 .seg.w button.on { background: var(--surface); color: var(--ink) }
-.seg[data-ui] { flex: none }
 [data-ux] { margin-bottom: 14px }
 .chip { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 8px 16px; border-radius: var(--r-pill); background: var(--chip); font-weight: 500; font-size: 13px; white-space: nowrap; transition: background 0.2s, transform 0.15s }
 .chip:hover { transform: translateY(-1px) }

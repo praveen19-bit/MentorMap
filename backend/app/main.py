@@ -22,6 +22,7 @@ from .routers import admin, auth, mentors, problems, public, resources, students
 from .security import (
     RATE_LIMIT_CSV_IMPORT_CONFIRM,
     RATE_LIMIT_CSV_IMPORT_PREVIEW,
+    RATE_LIMIT_PURGE_DEMO_DATA,
     RATE_LIMIT_UPLOAD,
     check_path_rate_limit,
     get_client_ip,
@@ -159,6 +160,7 @@ _PATH_LIMITS: tuple[tuple[str, str, tuple[int, int]], ...] = (
     ("POST", f"{settings.api_prefix}/students/import/preview", RATE_LIMIT_CSV_IMPORT_PREVIEW),
     ("POST", f"{settings.api_prefix}/students/import/confirm", RATE_LIMIT_CSV_IMPORT_CONFIRM),
     ("POST", f"{settings.api_prefix}/uploads", RATE_LIMIT_UPLOAD),
+    ("POST", f"{settings.api_prefix}/admin/purge-demo-data", RATE_LIMIT_PURGE_DEMO_DATA),
 )
 
 
