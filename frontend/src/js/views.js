@@ -1441,6 +1441,11 @@ export function render(){
       ${items.map(([id,lbl])=>`<button class="${S.route===id?'on':''}" onclick="go('${id}')">${esc(lbl)}</button>`).join('')}
     </nav>
     <div class="acts">
+      <div class="hd-search${S._hdSearchOpen?' open':''}">
+        <button class="rb" id="bSearch" type="button" aria-label="Search" aria-expanded="${S._hdSearchOpen?'true':'false'}">${ic('search')}</button>
+        <input id="hdSearchInp" type="search" placeholder="Search MDCP…" value="${esc(S._hdSearchQuery||'')}" aria-label="Search MDCP" autocomplete="off">
+        <button class="rb hd-search-x" id="bSearchX" type="button" aria-label="Close search">${ic('x')}</button>
+      </div>
       <button class="rb" id="bInbox" aria-label="Activity">${ic('inbox')}</button>
       <button class="rb" id="bBell" aria-label="Notifications">${ic('bell')}${unread?'<span class="dot" id="bdot"></span>':''}</button>
       <button class="rb me" id="bMe" aria-label="${esc(initials)} — Account">${esc(initials)}</button>
@@ -1521,26 +1526,30 @@ async function handleDropFile(dz,file){
   const kb=Math.max(1,Math.round(file.size/1024));
   if(kind==='import'){
     if(S.token){
+      const up=window.motionUploadStart?.(dz);
       try{
         const fd=new FormData();fd.append('file',file);
         const res=await api('/students/import/preview',{method:'POST',body:fd});
         S.importPreview=res;
+        window.motionUploadDone?.(dz,true,up,null);
         openImportStep2(res);
         return;
-      }catch(err){say(err.message);return;}
+      }catch(err){window.motionUploadDone?.(dz,false,up,null);say(err.message);return;}
     }
     say(`Loaded ${file.name} (${kb} KB)`); openImportStep2(); return;
   }
   if(kind==='upload'){
     if(!S.token){say('Sign in to upload files.');return;}
+    const up=window.motionUploadStart?.(dz);
     try{
       const fd=new FormData();fd.append('file',file);
       const rec=await api('/uploads',{method:'POST',body:fd});
       const realUrl=rec&&rec.url&&String(rec.url).startsWith('/api/v1/uploads/')?rec.url:null;
       if(realUrl&&rec.id){S.uploads=[rec,...(S.uploads||[])];say(`Uploaded ${file.name} (${kb} KB)`);}
       else say(`Selected ${file.name} (${kb} KB) — backend did not return a download URL`);
+      window.motionUploadDone?.(dz,true,up,null);
       if(S.route==='uploads')render();
-    }catch(err){say(err.message);}
+    }catch(err){window.motionUploadDone?.(dz,false,up,null);say(err.message);}
     return;
   }
   if(kind==='resource'||kind==='sub-apk'||kind==='sub-aab'||kind==='sub-docs'){
@@ -1549,16 +1558,16 @@ async function handleDropFile(dz,file){
        docsFileId) — the id, not a fabricated URL, is what is saved. */
     if(!S.token){say('Sign in to upload files.');return;}
     const fieldMap={resource:'upid','sub-apk':'apkFileId','sub-aab':'aabFileId','sub-docs':'docsFileId'};
+    const up=window.motionUploadStart?.(dz);
     try{
       const fd=new FormData();fd.append('file',file);
       const rec=await api('/uploads',{method:'POST',body:fd});
       const form=dz.closest('form');
       const inp=form?.querySelector(`input[name=${fieldMap[kind]}]`);
       if(inp&&rec.id)inp.value=rec.id;
-      const lbl=dz.querySelector('div');
-      if(lbl)lbl.textContent=`Attached: ${file.name} (${kb} KB)${rec.id?' — upload saved':''}`;
+      window.motionUploadDone?.(dz,true,up,`Attached: ${esc(file.name)} (${kb} KB)${rec.id?' — upload saved':''}`);
       say(`Uploaded ${file.name} (${kb} KB)`);
-    }catch(err){say(err.message);}
+    }catch(err){window.motionUploadDone?.(dz,false,up,null);say(err.message);}
     return;
   }
   if(!S.token){
@@ -1571,18 +1580,18 @@ async function handleDropFile(dz,file){
     return;
   }
   let uploaded=null;
+  const up=window.motionUploadStart?.(dz);
   try{
     const fd=new FormData();fd.append('file',file);
     uploaded=await api('/uploads',{method:'POST',body:fd});
-  }catch(err){say(err.message);return;}
+  }catch(err){window.motionUploadDone?.(dz,false,up,null);say(err.message);return;}
   const realUrl=uploaded&&uploaded.url&&String(uploaded.url).startsWith('/api/v1/uploads/')?uploaded.url:null;
   if(kind==='task'||kind==='ticket'){
     const form=dz.closest('form');
     const inp=form?.querySelector(kind==='task'?'input[name=ev]':'input[name=img]');
     if(inp)inp.value=realUrl||file.name;
   }
-  const lbl=dz.querySelector('div');
-  if(lbl)lbl.innerHTML=realUrl?`Attached: <a href="${esc(realUrl)}" target="_blank" rel="noopener">${esc(file.name)}</a> (${kb} KB)`:`Attached: ${esc(file.name)} (${kb} KB)`;
+  window.motionUploadDone?.(dz,true,up,realUrl?`Attached: <a href="${esc(realUrl)}" target="_blank" rel="noopener">${esc(file.name)}</a> (${kb} KB)`:`Attached: ${esc(file.name)} (${kb} KB)`);
   if(realUrl)say(`Uploaded ${file.name} (${kb} KB)`);
   else say(`Selected ${file.name} (${kb} KB) — backend did not return a download URL`);
 }
