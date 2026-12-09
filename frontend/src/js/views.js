@@ -388,7 +388,32 @@ export function renderAdminOverview(){
     <section class="card stack"><div class="ch"><h2>Departments</h2></div>
       ${S.departments.map(d=>`<div class="lb"><span>•</span>${av(d.id,d.name)}<div><div class="row2"><span>${esc(d.name)}</span><span>${d.teams} teams</span></div><span class="mut sm">Head: ${esc(d.head)}</span></div></div>`).join('')}
     </section>
-  </div>`;
+  </div>${renderDemoPurgeCard()}`;
+}
+/* One-click clean-up of the demo seed rows left in the production
+   database (POST /api/v1/admin/purge-demo-data, admin-only). The card is
+   admin-only; the endpoint itself enforces the role server-side. */
+function renderDemoPurgeCard(){
+  if(!S.user||S.user.role!=='admin') return '';
+  const r=S._purgeResult,err=S._purgeError,running=S._purgeRunning;
+  const rows=r?Object.entries(r.deleted||{}).filter(([,v])=>v.count>0).map(([k,v])=>`<div class="row bt"><span>${esc(k)}</span><b>${v.count} removed</b></div>`).join(''):'';
+  return `<section class="card stack"><div class="ch"><h2>Clean up demo data</h2></div>
+    <p class="mut sm">Removes demo announcements, resources, notifications and audit entries left over from the old seed data. Real college data is never touched.</p>
+    ${r?`<div class="row bt"><span>Demo items removed</span><b>${r.total_deleted}</b></div>${rows||'<p class="mut sm">Nothing left to remove — the database is already clean.</p>'}`:''}
+    ${err?`<p class="err-text">${esc(err)}</p>`:''}
+    <div class="row"><button class="btn d" ${running?'disabled':''} onclick="${err?'runDemoPurge()':'confirmDemoPurge()'}">${running?'Cleaning up…':err?'Retry clean-up':'Clean up demo data'}</button></div></section>`;
+}
+export function confirmDemoPurge(){
+  modal('Clean up demo data','This permanently deletes demo announcements, resources, notifications and audit entries left over from the old seed data. Real college data is never touched.',`<div class="fa"><button class="btn g" onclick="closeAll()">Cancel</button><button class="btn d" onclick="closeAll();runDemoPurge()">Delete demo data</button></div>`);
+}
+export function runDemoPurge(){
+  if(S._purgeRunning) return;
+  S._purgeRunning=true; S._purgeError=null; render();
+  api('/admin/purge-demo-data',{method:'POST'}).then(async d=>{
+    S._purgeRunning=false; S._purgeResult=d;
+    await hydrateWorkspace(); render();
+    say('Demo data cleaned up — '+d.total_deleted+' item(s) removed');
+  }).catch(e=>{S._purgeRunning=false; S._purgeError=e.message||'Could not clean up demo data'; render(); say(S._purgeError);});
 }
 export function setAdmDept(v){S.adminStudentDept=v;S.adminStudentPage=1;S.adminStudents=null;render();}
 export function setAdmYear(v){S.adminStudentYear=v;S.adminStudentPage=1;S.adminStudents=null;render();}
