@@ -3,6 +3,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   BarChart3,
   Bell,
+  Calendar,
   CheckSquare,
   ChevronDown,
   Command,
@@ -14,9 +15,11 @@ import {
   LogOut,
   Menu,
   Moon,
+  Plus,
   Search,
   Settings,
   Shield,
+  Star,
   Sun,
   TrendingUp,
   Upload,
@@ -163,9 +166,118 @@ export function AppShell({ children }) {
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
   return (
-    <div className="min-h-[100dvh] flex flex-col max-w-[1280px] mx-auto px-3 sm:px-5 pt-3 pb-24 md:pb-8">
+    <div className="min-h-[100dvh] flex flex-col max-w-[1320px] mx-auto px-3 sm:px-6 md:pl-24 pt-3 pb-24 md:pb-8">
+      {/* Desktop Left Floating Quick-Actions Rail (from original MDCP liquid-glass design) */}
+      <aside
+        aria-label="Quick actions"
+        className="hidden md:flex fixed left-4 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 w-14 py-3 rounded-full glass-card"
+      >
+        <button
+          type="button"
+          title="Search (⌘K)"
+          aria-label="Search"
+          onClick={() => setSearchOpen(true)}
+          className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              title="Quick create"
+              aria-label="Create"
+              className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content side="right" sideOffset={12} className="z-[120] min-w-[180px] rounded-2xl bg-[var(--pop)] border border-[var(--border)] p-1.5 shadow-xl">
+              {user?.role !== 'admin' && (
+                <DropdownMenu.Item
+                  onSelect={() => go('tickets')}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm hover:bg-[var(--track)] cursor-pointer outline-none"
+                >
+                  <Zap className="w-4 h-4" /> New ticket
+                </DropdownMenu.Item>
+              )}
+              {user?.role === 'admin' && (
+                <DropdownMenu.Item
+                  onSelect={() => go('adm_teams')}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm hover:bg-[var(--track)] cursor-pointer outline-none"
+                >
+                  <Folder className="w-4 h-4" /> Teams &amp; Create
+                </DropdownMenu.Item>
+              )}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+
+        <button
+          type="button"
+          title={user?.role === 'student' ? 'My team' : user?.role === 'mentor' ? 'My teams' : 'Overview'}
+          aria-label="Quick links"
+          onClick={() => go(user?.role === 'student' ? 'team' : user?.role === 'mentor' ? 'mentor_teams' : 'overview')}
+          className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+        >
+          <Star className="w-4 h-4" />
+        </button>
+
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              title="Milestones"
+              aria-label="Milestones"
+              className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+            >
+              <Calendar className="w-4 h-4" />
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content side="right" sideOffset={12} className="z-[120] w-64 rounded-2xl bg-[var(--pop)] border border-[var(--border)] p-3 shadow-xl">
+              <div className="font-semibold text-xs text-[var(--mut)] mb-2">Milestone weights</div>
+              <div className="space-y-1.5">
+                {workspace.milestones.map((m) => (
+                  <div key={m.id} className="flex items-center justify-between text-xs">
+                    <span>{m.name}</span>
+                    <b>{m.weight}%</b>
+                  </div>
+                ))}
+              </div>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+
+        {user?.role !== 'student' && (
+          <button
+            type="button"
+            title="Export CSV"
+            aria-label="Export CSV"
+            onClick={() => exportCsv('teams')}
+            className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+          </button>
+        )}
+
+        <hr className="w-6 border-t border-[var(--border)] my-1" />
+
+        <button
+          type="button"
+          title="Toggle theme"
+          aria-label="Toggle theme"
+          onClick={() => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')}
+          className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+        >
+          {document.documentElement.dataset.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
+      </aside>
+
       {/* Sticky Top Header */}
-      <header className="sticky top-2 z-40 flex items-center justify-between gap-2 px-3 py-2 rounded-full bg-[var(--surface)]/95 backdrop-blur-md border border-[var(--border)] shadow-sm mb-5">
+      <header className="sticky top-2 z-40 flex items-center justify-between gap-2 px-3 py-2 rounded-full bg-[var(--glass-bg-strong)] backdrop-blur-md border border-[var(--border)] shadow-sm mb-5">
         <button
           type="button"
           onClick={() => go(nav.primary[0]?.id || 'home')}

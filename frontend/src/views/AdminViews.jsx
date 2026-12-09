@@ -88,6 +88,10 @@ export function AdminOverview() {
 
   const ticketStatuses = [...new Set(workspace.tickets.map((t) => t.status))];
   const shownTeams = workspace.teams.slice(0, 6);
+  const [purgeRunning, setPurgeRunning] = useState(false);
+  const [purgeResult, setPurgeResult] = useState(null);
+  const [purgeOpen, setPurgeOpen] = useState(false);
+  const resetRequests = workspace.auditLogs.filter((l) => l.action === 'password_reset_requested').slice(0, 5);
 
   return (
     <>
@@ -236,8 +240,66 @@ export function AdminOverview() {
               </Button>
             )}
           </Card>
+
+          <Card className="space-y-2.5">
+            <h2 className="font-semibold text-base">Reset a user&apos;s password</h2>
+            <p className="text-xs text-[var(--mut)]">
+              Issue a temporary password for any student, mentor, or department head account.
+              {resetRequests.length > 0 ? ` (${resetRequests.length} recent reset request(s) in audit log.)` : ''}
+            </p>
+            <div>
+              <Button size="sm" onClick={() => go('adm_users')}>Open Users &amp; passwords</Button>
+            </div>
+          </Card>
+
+          <Card className="space-y-2.5">
+            <h2 className="font-semibold text-base">Clean up demo data</h2>
+            <p className="text-xs text-[var(--mut)]">
+              Removes demo announcements, resources, notifications, and audit entries. Real college data is never touched.
+            </p>
+            {purgeResult && (
+              <div className="text-xs font-medium">
+                Demo items removed: <b>{purgeResult.total_deleted}</b>
+              </div>
+            )}
+            <div>
+              <Button size="sm" variant="danger" disabled={purgeRunning} onClick={() => setPurgeOpen(true)}>
+                {purgeRunning ? 'Cleaning up…' : 'Clean up demo data'}
+              </Button>
+            </div>
+          </Card>
         </div>
       </div>
+
+      <Modal
+        open={purgeOpen}
+        onOpenChange={setPurgeOpen}
+        title="Clean up demo data"
+        description="This permanently deletes demo seed rows left over from initial setup. Real college data is never touched."
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setPurgeOpen(false)}>Cancel</Button>
+          <Button
+            variant="danger"
+            disabled={purgeRunning}
+            onClick={async () => {
+              setPurgeOpen(false);
+              setPurgeRunning(true);
+              try {
+                const d = await api('/admin/purge-demo-data', { method: 'POST' });
+                setPurgeResult(d);
+                say(`Demo data cleaned up — ${d.total_deleted} item(s) removed`);
+              } catch (err) {
+                say(err.message || 'Clean-up failed', 'error');
+              } finally {
+                setPurgeRunning(false);
+              }
+            }}
+          >
+            Delete demo data
+          </Button>
+        </div>
+      </Modal>
     </>
   );
 }
@@ -253,6 +315,8 @@ export function AdminStudents() {
 
   const [editStudent, setEditStudent] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importPreview, setImportPreview] = useState(null);
 
   const load = (nextPage = page) => {
     setLoading(true);
@@ -287,6 +351,9 @@ export function AdminStudents() {
         stats={<StatCard icon={Users} value={loading && !data.total ? '…' : Number(data.total).toLocaleString()} label="Students" />}
         actions={
           <>
+            <Button variant="secondary" onClick={() => { setImportPreview(null); setImportOpen(true); }}>
+              <Upload className="w-4 h-4" /> Import CSV
+            </Button>
             <Button variant="secondary" onClick={() => exportCsv('students', { q, dept, year })}>
               <Download className="w-4 h-4" /> Export
             </Button>
@@ -375,6 +442,80 @@ export function AdminStudents() {
           load(data.page);
         }}
       />
+
+      <Modal open={importOpen} onOpenChange={setImportOpen} title="Import Students (CSV / Excel)" description="Upload a roster file to preview and confirm." wide>
+        {!importPreview ? (
+          <div className="space-y-3">
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--mut)]">
+              <span>Choose .csv or .xlsx file</span>
+              <input
+                type="file"
+                accept=".csv,.xlsx,.xls"
+                className="w-full px-3 py-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-xs text-[var(--ink)]"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const fd = new FormData();
+                    fd.append('file', file);
+                    const res = await api('/students/import/preview', { method: 'POST', body: fd });
+                    setImportPreview(res);
+                  } catch (err) {
+                    say(err.message, 'error');
+                  }
+                }}
+              />
+            </label>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="text-xs font-semibold">
+              {importPreview.valid_count} valid · {importPreview.error_count} row error(s)
+            </div>
+            <div className="max-h-60 overflow-y-auto overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-[var(--mut)]">
+                    <th className="py-1.5 pr-2">Row</th>
+                    <th className="py-1.5 pr-2">ID</th>
+                    <th className="py-1.5 pr-2">Name</th>
+                    <th className="py-1.5">Result</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {(importPreview.rows || []).map((r) => (
+                    <tr key={r.row}>
+                      <td className="py-1.5 pr-2">{r.row}</td>
+                      <td className="py-1.5 pr-2">{r.id}</td>
+                      <td className="py-1.5 pr-2">{r.name}</td>
+                      <td className="py-1.5"><StatusPill status={r.error ? 'Rejected' : 'Active'} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setImportPreview(null)}>Back</Button>
+              <Button
+                onClick={async () => {
+                  try {
+                    const d = await api(`/students/import/confirm/${importPreview.batch_id}`, { method: 'POST' });
+                    setImportOpen(false);
+                    setImportPreview(null);
+                    await hydrateWorkspace();
+                    load(1);
+                    say(`Imported ${d.imported} student(s)`);
+                  } catch (err) {
+                    say(err.message, 'error');
+                  }
+                }}
+              >
+                Confirm {importPreview.valid_count} valid rows
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   );
 }
@@ -689,6 +830,11 @@ export function AdminMentorsDepts() {
 export function AdminTeams() {
   const { workspace, hydrateWorkspace, myMentor, say } = useApp();
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTeam, setEditTeam] = useState(null);
+  const [eMentor, setEMentor] = useState('');
+  const [eProb, setEProb] = useState('');
+  const [eWa, setEWa] = useState('');
+  const [eGh, setEGh] = useState('');
   const [name, setName] = useState('');
   const [dept, setDept] = useState(workspace.departments[0]?.id || 'IT');
   const [mnt, setMnt] = useState(workspace.mentors[0]?.id || '');
@@ -720,7 +866,8 @@ export function AdminTeams() {
                 <th className="py-2 pr-3 font-medium">Mentor</th>
                 <th className="py-2 pr-3 font-medium">Milestone</th>
                 <th className="py-2 pr-3 font-medium">Progress</th>
-                <th className="py-2 font-medium">Status</th>
+                <th className="py-2 pr-3 font-medium">Status</th>
+                <th className="py-2 text-right font-medium">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
@@ -731,7 +878,22 @@ export function AdminTeams() {
                   <td className="py-2.5 pr-3">{myMentor(t)?.name || '—'}</td>
                   <td className="py-2.5 pr-3">{t.milestone}</td>
                   <td className="py-2.5 pr-3 tabular-nums">{t.progress}%</td>
-                  <td className="py-2.5"><StatusPill status={t.status} /></td>
+                  <td className="py-2.5 pr-3"><StatusPill status={t.status} /></td>
+                  <td className="py-2.5 text-right">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setEditTeam(t);
+                        setEMentor(t.mentorId || '');
+                        setEProb(t.problemId || '');
+                        setEWa(t.whatsapp || '');
+                        setEGh(t.github || '');
+                      }}
+                    >
+                      Edit
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -796,6 +958,35 @@ export function AdminTeams() {
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={freeStudents.length === 0}>Create team</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={!!editTeam} onOpenChange={(o) => !o && setEditTeam(null)} title={`Edit team ${editTeam?.id || ''}`} description={editTeam?.name}>
+        <form
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              await api(`/teams/${editTeam.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ mentorId: eMentor, problemId: eProb, whatsapp: eWa, github: eGh }),
+              });
+              await hydrateWorkspace();
+              setEditTeam(null);
+              say(`Team ${editTeam.id} updated`);
+            } catch (err) {
+              say(err.message, 'error');
+            }
+          }}
+        >
+          <SelectField label="Mentor" value={eMentor} onValueChange={setEMentor} options={workspace.mentors.map((m) => ({ v: m.id, t: m.name }))} />
+          <SelectField label="Problem statement" value={eProb} onValueChange={setEProb} options={sortProblems(workspace.problems).map((p) => ({ v: p.id, t: `${p.id} · ${p.title}` }))} />
+          <Input label="WhatsApp group URL" value={eWa} onChange={(e) => setEWa(e.target.value)} placeholder="https://chat.whatsapp.com/…" />
+          <Input label="GitHub repository URL" value={eGh} onChange={(e) => setEGh(e.target.value)} placeholder="https://github.com/…" />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setEditTeam(null)}>Cancel</Button>
+            <Button type="submit">Save changes</Button>
           </div>
         </form>
       </Modal>

@@ -6,21 +6,29 @@
   --on: #ffffff;
   --mut: #4a5353;
   --lime: #c4ef4f;
-  --lime-deep: #96c424;
+  --lime-deep: #a8d83a;
   --ink-on-lime: #13171a;
   --blue: #5ba8f0;
   --coral: #f47f5e;
   --danger: #d9482b;
-  --surface: #ffffff;
-  --surface-muted: #f4f6f2;
-  --bg1: #e5ecf1;
-  --bg2: #f2efea;
-  --border: rgba(19, 23, 26, 0.1);
-  --track: rgba(19, 23, 26, 0.08);
-  --qb: #e3eed0;
-  --dk: #24292c;
+  --surface: #f7f9f4;
+  --surface-muted: rgba(255, 255, 255, 0.72);
+  --pop: #f7f9f4;
+  --bg1: #dbe6ee;
+  --bg2: #efe9e2;
+  --border: rgba(255, 255, 255, 0.72);
+  --track: rgba(19, 23, 26, 0.09);
+  --qb: #dce9c6;
+  --dk: #2a2f32;
+  --b1: rgba(196, 239, 79, 0.42);
+  --b2: rgba(91, 168, 240, 0.28);
+  --b3: rgba(244, 127, 94, 0.2);
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-strong: rgba(255, 255, 255, 0.9);
+  --glass-hi: rgba(255, 255, 255, 0.68);
+  --glass-edge: linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(196, 239, 79, 0.45) 40%, rgba(91, 168, 240, 0.3) 72%, rgba(255, 255, 255, 0.6));
   --font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Urbanist', 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
 [data-theme="dark"] {
@@ -35,13 +43,21 @@
   --coral: #ff8a65;
   --danger: #ff7a59;
   --surface: #1b2124;
-  --surface-muted: #232b2e;
+  --surface-muted: rgba(42, 50, 54, 0.72);
+  --pop: #182024;
   --bg1: #0d1215;
-  --bg2: #131a1d;
+  --bg2: #151b1e;
   --border: rgba(255, 255, 255, 0.12);
   --track: rgba(255, 255, 255, 0.14);
-  --qb: #26311d;
-  --dk: #202629;
+  --qb: #2a3620;
+  --dk: #24292c;
+  --b1: rgba(168, 216, 58, 0.14);
+  --b2: rgba(91, 168, 240, 0.12);
+  --b3: rgba(244, 127, 94, 0.08);
+  --glass-bg: rgba(27, 33, 36, 0.74);
+  --glass-bg-strong: rgba(24, 31, 35, 0.92);
+  --glass-hi: rgba(255, 255, 255, 0.14);
+  --glass-edge: linear-gradient(135deg, rgba(255, 255, 255, 0.28), rgba(196, 239, 79, 0.24) 40%, rgba(91, 168, 240, 0.18) 70%, rgba(255, 255, 255, 0.1));
 }
 
 html {
@@ -79,6 +95,67 @@ button, a, input, select, textarea {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Ambient animated liquid-glass backdrop blobs */
+.bgfx {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bgfx i {
+  position: absolute;
+  width: 52vmax;
+  height: 52vmax;
+  border-radius: 50%;
+  opacity: 0.7;
+  background: radial-gradient(circle, var(--c) 0%, transparent 65%);
+  animation: mdcpFloat 48s ease-in-out infinite alternate;
+}
+.bgfx i:nth-child(1) { --c: var(--b1); left: -18vmax; top: -18vmax; }
+.bgfx i:nth-child(2) { --c: var(--b2); right: -22vmax; top: 8vh; animation-duration: 58s; animation-delay: -10s; }
+.bgfx i:nth-child(3) { --c: var(--b3); left: 5vw; bottom: -24vmax; animation-duration: 68s; animation-delay: -18s; }
+.bgfx i:nth-child(4) { --c: var(--b1); right: -12vmax; bottom: -20vmax; width: 38vmax; height: 38vmax; animation-duration: 76s; animation-delay: -26s; }
+
+@keyframes mdcpFloat {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6vw, 4vh, 0) scale(1.08); }
+  100% { transform: translate3d(-4vw, 7vh, 0) scale(0.95); }
+}
+
+/* Frosted liquid-glass card with specular highlight */
+.glass-card {
+  position: relative;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 14px 34px -20px rgba(13, 27, 42, 0.24);
+}
+.glass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--glass-edge);
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.glass-card.qcard-surface {
+  background: var(--qb);
+}
+
+@media (max-width: 759px) {
+  .glass-card {
+    -webkit-backdrop-filter: blur(10px) saturate(1.2);
+    backdrop-filter: blur(10px) saturate(1.2);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

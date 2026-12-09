@@ -38,7 +38,7 @@ export function Card({ className, children, ...props }) {
   return (
     <section
       className={cn(
-        'rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-4 md:p-5 shadow-[0_8px_24px_-16px_rgba(19,23,26,0.18)] min-w-0',
+        'glass-card rounded-3xl p-4 md:p-5 min-w-0 transition-shadow',
         className,
       )}
       {...props}
@@ -100,7 +100,7 @@ export function EmptyState({ icon: Icon, title, description, action }) {
 
 export function StatCard({ icon: Icon, value, label, badge }) {
   return (
-    <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--surface)] border border-[var(--border)] min-w-0">
+    <div className="glass-card flex items-center gap-3 p-3 rounded-2xl min-w-0">
       <span className="w-10 h-10 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] grid place-items-center shrink-0">
         {Icon && <Icon className="w-4 h-4 text-[var(--ink)]" />}
       </span>
@@ -147,7 +147,7 @@ export function SelectField({ label, value, onValueChange, options, placeholder 
           <Select.Content
             position="popper"
             sideOffset={6}
-            className="z-[120] min-w-[var(--radix-select-trigger-width)] max-w-[min(320px,92vw)] max-h-64 overflow-y-auto overscroll-contain rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-1.5 shadow-xl"
+            className="z-[120] min-w-[var(--radix-select-trigger-width)] max-w-[min(320px,92vw)] max-h-64 overflow-y-auto overscroll-contain rounded-2xl bg-[var(--pop)] border border-[var(--border)] p-1.5 shadow-xl"
           >
             <Select.Viewport>
               {normalized.map((opt) => (
@@ -194,7 +194,7 @@ export function FilterMenu({ label, value, options, onSelect }) {
         <DropdownMenu.Content
           align="start"
           sideOffset={6}
-          className="z-[120] min-w-[200px] max-w-[min(300px,92vw)] max-h-64 overflow-y-auto overscroll-contain rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-1.5 shadow-xl"
+          className="z-[120] min-w-[200px] max-w-[min(300px,92vw)] max-h-64 overflow-y-auto overscroll-contain rounded-2xl bg-[var(--pop)] border border-[var(--border)] p-1.5 shadow-xl"
         >
           {normalized.map((opt) => {
             const active = opt.v === String(value) || opt.t === String(value);
@@ -227,7 +227,7 @@ export function Modal({ open, onOpenChange, title, description, children, wide =
         <Dialog.Overlay className="fixed inset-0 z-[90] bg-black/45 backdrop-blur-xs" />
         <Dialog.Content
           className={cn(
-            'fixed z-[100] left-1/2 bottom-0 md:bottom-auto md:top-1/2 -translate-x-1/2 md:-translate-y-1/2 w-full rounded-t-3xl md:rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-5 md:p-6 shadow-2xl max-h-[90dvh] overflow-y-auto overscroll-contain focus:outline-none',
+            'fixed z-[100] left-1/2 bottom-0 md:bottom-auto md:top-1/2 -translate-x-1/2 md:-translate-y-1/2 w-full rounded-t-3xl md:rounded-3xl bg-[var(--pop)] border border-[var(--border)] p-5 md:p-6 shadow-2xl max-h-[90dvh] overflow-y-auto overscroll-contain focus:outline-none',
             wide ? 'md:max-w-2xl' : 'md:max-w-lg',
           )}
         >
@@ -260,7 +260,7 @@ export function Drawer({ open, onOpenChange, title, description, children }) {
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[90] bg-black/45 backdrop-blur-xs" />
-        <Dialog.Content className="fixed z-[100] inset-y-2 right-2 left-2 md:left-auto md:w-[460px] rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-5 md:p-6 shadow-2xl overflow-y-auto overscroll-contain focus:outline-none">
+        <Dialog.Content className="fixed z-[100] inset-y-2 right-2 left-2 md:left-auto md:w-[460px] rounded-3xl bg-[var(--pop)] border border-[var(--border)] p-5 md:p-6 shadow-2xl overflow-y-auto overscroll-contain focus:outline-none">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
               <Dialog.Title className="text-xl font-semibold">{title}</Dialog.Title>

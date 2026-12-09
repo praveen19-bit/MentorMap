@@ -77,6 +77,12 @@ function RootContent() {
   const isApp = authMode === 'app' && !!user;
   return (
     <>
+      <div className="bgfx" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
       {isApp ? (
         <AppShell>
           <RouteView />

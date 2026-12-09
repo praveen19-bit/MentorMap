@@ -115,7 +115,7 @@ export function StudentHome() {
 
         <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-4 items-start">
           <div className="space-y-4">
-            <Card className="bg-[var(--qb)]">
+            <Card className="qcard-surface">
               <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
                 <h2 className="font-semibold text-base">Milestone progress</h2>
                 <div className="flex items-center gap-1.5">
@@ -702,11 +702,21 @@ export function ResourcesView({ canManage = false, embedded = false }) {
   const [cat, setCat] = useState('All');
   const [stage, setStage] = useState('All');
   const [addOpen, setAddOpen] = useState(false);
+  const [editRes, setEditRes] = useState(null);
 
   const [rTitle, setRTitle] = useState('');
   const [rCat, setRCat] = useState('Mobile SDK');
   const [rStage, setRStage] = useState('Foundation');
   const [rUrl, setRUrl] = useState('https://');
+
+  const openResModal = (r = null) => {
+    setEditRes(r);
+    setRTitle(r?.title || '');
+    setRCat(r?.category || 'Mobile SDK');
+    setRStage(r?.stage || 'Foundation');
+    setRUrl(r?.url || 'https://');
+    setAddOpen(true);
+  };
 
   const cats = ['All', 'Mobile SDK', 'API / Backend', 'Architecture', 'Deployment'];
   const stages = ['All', 'Foundation', 'UI & State', 'Backend & API', 'Testing & Release'];
@@ -722,7 +732,7 @@ export function ResourcesView({ canManage = false, embedded = false }) {
           stats={<StatCard icon={Folder} value={list.length} label="Resources available" />}
           actions={
             canManage && (
-              <Button onClick={() => setAddOpen(true)}>
+              <Button onClick={() => openResModal(null)}>
                 <Plus className="w-4 h-4" /> Add resource
               </Button>
             )
@@ -732,7 +742,7 @@ export function ResourcesView({ canManage = false, embedded = false }) {
         <div className="flex items-center justify-between gap-2 mb-3">
           <h2 className="text-lg font-semibold">Learning Resources ({list.length})</h2>
           {canManage && (
-            <Button size="sm" onClick={() => setAddOpen(true)}>
+            <Button size="sm" onClick={() => openResModal(null)}>
               <Plus className="w-4 h-4" /> Add resource
             </Button>
           )}
@@ -766,21 +776,24 @@ export function ResourcesView({ canManage = false, embedded = false }) {
                 <span className="text-xs text-[var(--mut)]">By {r.by}</span>
                 <div className="flex items-center gap-2">
                   {canManage && (
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      onClick={async () => {
-                        try {
-                          await api(`/resources/${r.id}`, { method: 'DELETE' });
-                          await hydrateWorkspace();
-                          say('Resource deleted');
-                        } catch (err) {
-                          say(err.message, 'error');
-                        }
-                      }}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
+                    <>
+                      <Button size="sm" variant="secondary" onClick={() => openResModal(r)}>Edit</Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={async () => {
+                          try {
+                            await api(`/resources/${r.id}`, { method: 'DELETE' });
+                            await hydrateWorkspace();
+                            say('Resource deleted');
+                          } catch (err) {
+                            say(err.message, 'error');
+                          }
+                        }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </>
                   )}
                   <a href={r.url} target="_blank" rel="noopener noreferrer">
                     <Button size="sm" variant="dark">
@@ -794,20 +807,30 @@ export function ResourcesView({ canManage = false, embedded = false }) {
         </div>
       )}
 
-      <Modal open={addOpen} onOpenChange={setAddOpen} title="Add resource" description="Publish to students.">
+      <Modal open={addOpen} onOpenChange={setAddOpen} title={editRes ? 'Edit resource' : 'Add resource'} description="Publish to students.">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              const r = await api('/resources', {
-                method: 'POST',
-                body: JSON.stringify({ title: rTitle, category: rCat, stage: rStage, url: rUrl }),
-              });
-              setWorkspace((prev) => ({ ...prev, resources: [r, ...prev.resources] }));
+              if (editRes) {
+                await api(`/resources/${editRes.id}`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({ title: rTitle, category: rCat, stage: rStage, url: rUrl }),
+                });
+                await hydrateWorkspace();
+                say('Resource updated');
+              } else {
+                const r = await api('/resources', {
+                  method: 'POST',
+                  body: JSON.stringify({ title: rTitle, category: rCat, stage: rStage, url: rUrl }),
+                });
+                setWorkspace((prev) => ({ ...prev, resources: [r, ...prev.resources] }));
+                say('Resource published');
+              }
               setRTitle('');
+              setEditRes(null);
               setAddOpen(false);
-              say('Resource published');
             } catch (err) {
               say(err.message, 'error');
             }
