@@ -2,10 +2,25 @@
    navigation, and the global event wiring. Moved verbatim from
    frontend/index.html (lines 876-1613). */
 import { S, $, $$, esc, ic, av, ini, rb, stat, hdr, ring, stPill, dd, stateControls, renderStateWrap } from './state.js';
-import { api, demoSignIn, signInAs, hydrateWorkspace, DEMO_MODE } from './api.js';
+import { api, signInAs, hydrateWorkspace } from './api.js';
 import { say, closeAll, pop, modal, theme, exportCsv, palette } from './components.js';
 
+/* Public portal counts for the sign-in page, from GET /api/v1/public/stats
+   (unauthenticated, database-backed). The stats line is hidden while
+   loading and if the fetch fails — never show invented numbers. */
+export function loadPublicStats(){
+  if(S.publicStats||S._publicStatsLoading||S._publicStatsDone) return;
+  S._publicStatsLoading=true;
+  api('/public/stats').then(d=>{S._publicStatsLoading=false;S._publicStatsDone=true;if(d&&typeof d.total_students==='number')S.publicStats=d;if(S.authMode!=='app')render();}).catch(()=>{S._publicStatsLoading=false;S._publicStatsDone=true;});
+}
+function publicStatsLine(){
+  const p=S.publicStats;
+  if(!p) return '';
+  return `<p class="mut sm mt-4">${Number(p.total_students).toLocaleString()} students · ${Number(p.total_teams).toLocaleString()} teams · ${Number(p.total_mentors).toLocaleString()} mentors · ${Number(p.total_departments).toLocaleString()} departments</p>`;
+}
+
 export function renderAuth(){
+  loadPublicStats();
   if(S.authMode==='forgot'){
     return `<div class="auth-wrap"><div class="card auth-card stack">
       <div class="logo"><i>${ic('sun')}</i>mdcp</div>
@@ -33,23 +48,14 @@ export function renderAuth(){
   }
   return `<div class="auth-wrap"><div class="card auth-card stack">
     <div class="row bt"><div class="logo"><i>${ic('sun')}</i>mdcp</div><button class="ib" onclick="theme(document.documentElement.dataset.theme==='dark'?'light':'dark')" aria-label="Toggle theme">${ic('moon')}</button></div>
-    <div><h2 class="title-lg">Mobile Development Coordination Portal</h2><p class="mut sm mt-4">1,132 students · 283 teams · 21 mentors · 5 departments</p></div>
-    ${DEMO_MODE?`<div class="row"><span class="pill g">Demo mode · backend bypassed</span><span class="mut sm">No backend needed — data is local.</span></div>`:`<div class="row"><span class="mut sm">Sign in with your college account.</span></div>`}
+    <div><h2 class="title-lg">Mobile Development Coordination Portal</h2>${publicStatsLine()}</div>
+    <div class="row"><span class="mut sm">Sign in with your college account.</span></div>
     <form class="stack" onsubmit="event.preventDefault();signInAs(this.email.value,this.password.value)">
       <label class="lbl">Username<input name="email" type="text" class="inp" placeholder="Roll No / Mentor Name / Dept / admin" required></label>
-      <label class="lbl">Password<input name="password" type="password" class="inp" placeholder="${DEMO_MODE?'Any password — demo mode':'Your password'}" required></label>
+      <label class="lbl">Password<input name="password" type="password" class="inp" placeholder="Your password" required></label>
       <div class="row bt"><button type="button" class="sm mut" onclick="S.authMode='forgot';render()">Forgot password?</button></div>
       <button class="btn" type="submit">Sign in</button>
     </form>
-    ${DEMO_MODE?`<div class="stack">
-      <div class="row bt"><span class="mut sm">Or preview as:</span></div>
-      <div class="row">
-        <button class="btn s" type="button" onclick="demoSignIn('student')">Student</button>
-        <button class="btn s g" type="button" onclick="demoSignIn('mentor')">Mentor</button>
-        <button class="btn s g" type="button" onclick="demoSignIn('department_head')">HOD</button>
-        <button class="btn s g" type="button" onclick="demoSignIn('admin')">Admin</button>
-      </div>
-    </div>`:''}
   </div></div>`;
 }
 
@@ -65,9 +71,10 @@ export function renderStudentHome(){
   const mn=myMentor(tm);
   const tks=S.tasks.filter(t=>t.teamId===tm.id);
   const due=tks.filter(t=>t.status!=='Completed').length;
+  const overdue=tks.filter(t=>t.status==='Overdue').length;
   const openTck=S.tickets.filter(t=>t.teamId===tm.id&&['Open','In progress','Escalated'].includes(t.status)).length;
   return hdr(`Welcome,<br>${esc(S.user.name.split(' ')[0])}`,
-    stat('users',tm.id,tm.name)+stat('task',due,'Tasks due','<span class="pill">1 overdue</span>')+stat('bolt',openTck,'Open tickets'))+`
+    stat('users',tm.id,tm.name)+stat('task',due,'Tasks due',overdue?`<span class="pill">${overdue} overdue</span>`:'')+stat('bolt',openTck,'Open tickets'))+`
   <div class="g-ov">
     <div class="stack">
       <section class="card qcard">
@@ -268,14 +275,15 @@ export function renderStudentSubmissions(){
 }
 
 export function loadNotifications(){
-  if(DEMO_MODE||S.notifLoaded||S._notifLoading) return; S._notifLoading=true;
-  api('/notifications').then(d=>{S._notifLoading=false;if(d&&Array.isArray(d.items)){S.notifications=d.items;S.notifLoaded=true;if(S.route==='notifications')render();}}).catch(()=>{S._notifLoading=false;});
+  if(S.notifLoaded||S._notifLoading||S.notifError) return; S._notifLoading=true;
+  api('/notifications').then(d=>{S._notifLoading=false;if(d&&Array.isArray(d.items)){S.notifications=d.items;S.notifLoaded=true;if(S.route==='notifications')render();}}).catch(e=>{S._notifLoading=false;S.notifError=true;say(e.message||'Could not load notifications');if(S.route==='notifications')render();});
 }
 export function renderNotifications(){
   loadNotifications();
   return hdr('Notifications<br>& Settings',stat('bell',S.notifications.filter(n=>n.unread).length,'Unread'))+`
   <div class="grid2">
     <section class="card stack"><div class="ch"><h2>Notifications</h2><button class="btn s g" onclick="api('/notifications/read-all',{method:'POST'}).then(()=>{S.notifications.forEach(n=>n.unread=false);say('All marked read');render()}).catch(e=>say(e.message))">Mark all read</button></div>
+      ${S.notifError?`<div class="card empty"><b class="err-text">Could not load notifications</b><p class="mut sm">Check your connection and try again.</p><button class="btn s" onclick="S.notifError=false;loadNotifications();render()">Retry</button></div>`:''}
       ${S.notifications.map(n=>`<div class="act">${av('NT')}<div><b>${esc(n.text)}</b><span class="mut sm">${esc(n.time)} · ${n.unread?'Unread':'Read'}</span></div></div>`).join('')}
     </section>
     <section class="card stack"><div class="ch"><h2>Settings</h2></div>
@@ -358,13 +366,16 @@ export function renderMentorSubmissions(){
 
 /* ==================== ADMIN (SECTIONS 5 & 6) ==================== */
 export function loadOverview(){
-  if(DEMO_MODE){ S.overview={total_students:S.students.length,total_teams:S.teams.length,at_risk_teams:S.teams.filter(x=>x.status==='At risk').length,overdue_tasks:S.tasks.filter(x=>x.status==='Overdue').length,open_tickets:S.tickets.filter(x=>['Open','In progress','Escalated'].includes(x.status)).length,escalated_tickets:S.tickets.filter(x=>x.status==='Escalated').length}; return; }
-  if(S._overviewLoading||S.overview) return; S._overviewLoading=true;
-  api('/overview').then(d=>{S.overview=d;S._overviewLoading=false;if(S.route==='overview')render();}).catch(()=>{S._overviewLoading=false;});
+  if(S._overviewLoading||S.overview||S.overviewError) return; S._overviewLoading=true;
+  api('/overview').then(d=>{S.overview=d;S._overviewLoading=false;if(S.route==='overview')render();}).catch(e=>{S._overviewLoading=false;S.overviewError=true;say(e.message||'Could not load overview');if(S.route==='overview')render();});
 }
 export function renderAdminOverview(){
-  if(!S.overview) loadOverview();
-  const ov=S.overview||{total_students:S.students.length,total_teams:S.teams.length,at_risk_teams:S.teams.filter(x=>x.status==='At risk').length,overdue_tasks:S.tasks.filter(x=>x.status==='Overdue').length,open_tickets:S.tickets.filter(x=>['Open','In progress','Escalated'].includes(x.status)).length,escalated_tickets:S.tickets.filter(x=>x.status==='Escalated').length};
+  if(!S.overview){
+    loadOverview();
+    if(S.overviewError) return hdr('Portal<br>Overview','')+`<section class="card empty"><b class="err-text">Could not load overview</b><p class="mut sm">Check your connection and try again.</p><button class="btn s" onclick="S.overview=null;S.overviewError=false;loadOverview();render()">Retry</button></section>`;
+    return hdr('Portal<br>Overview','')+`<div class="card stack loading-state"><div class="loader-spin"></div><div class="skel skel-45"></div><div class="skel skel-75"></div><div class="skel skel-60"></div></div>`;
+  }
+  const ov=S.overview;
   const submitted=S.teams.filter(x=>x.submission&&['Submitted','Accepted'].includes(x.submission.status)).length;
   const subRate=S.teams.length?Math.round(submitted/S.teams.length*100):0;
   const dist=S.milestones.map(m=>{const n=S.teams.filter(x=>x.milestone===m.name).length;return {name:m.name,weight:m.weight,n,pct:S.teams.length?Math.round(n/S.teams.length*100):0};});
@@ -388,10 +399,6 @@ export function onAdminStudentSearch(v){
 export function loadAdminStudents(){
   const q=(S.search||'').trim(),dept=S.adminStudentDept,year=S.adminStudentYear,page=S.adminStudentPage,page_size=10;
   const paint=()=>{const el=$('#adm-student-list');if(el)el.innerHTML=renderAdminStudentList();};
-  if(DEMO_MODE){
-    const list=S.students.filter(s=>(dept==='All'||s.dept===dept)&&(year==='All'||String(s.year)===year)&&(!q||(s.name+s.id+s.email).toLowerCase().includes(q.toLowerCase())));
-    S.adminStudentsTotal=list.length;S.adminStudents=list.slice((page-1)*page_size,page*page_size);paint();return;
-  }
   const params=new URLSearchParams({q,dept,year,page:String(page),page_size:String(page_size)});
   api('/students?'+params.toString()).then(d=>{S.adminStudents=d.items||[];S.adminStudentsTotal=d.total||0;S.adminStudentPage=d.page||page;paint();}).catch(e=>say(e.message||'Could not load students'));
 }
@@ -431,7 +438,7 @@ export function openImportStep2(preview){
 }
 export function setDeptHead(did,name){api(`/departments/${did}/head`,{method:'PATCH',body:JSON.stringify({head:name})}).then(()=>{S.departments.find(x=>x.id===did).head=name;say('Head updated');render()}).catch(e=>say(e.message));}
 export function renderAdminMentorsDepts(){
-  const heads=['Dr. Meenakshi Sundaram','Dr. Arvind Kulkarni','Prof. S. Balasubramanian','Dr. Nandini Deshpande'];
+  const heads=[...new Set(S.departments.map(d=>d.head).filter(Boolean))];
   return hdr('Mentors &<br>Departments',stat('shield',S.mentors.length,'Mentors')+stat('folder',S.departments.length,'Departments'))+`
   <div class="grid2">
     <section class="card stack"><div class="ch"><h2>Mentors & workload</h2></div><div class="wrap"><table class="tt"><tr><th>Mentor</th><th>Dept</th><th>Workload</th><th>Tickets</th></tr>${S.mentors.map(m=>`<tr><td data-label="Mentor"><b>${esc(m.name)}</b></td><td data-label="Dept">${esc(m.dept)}</td><td data-label="Workload">${m.assignedTeams}/${m.maxTeams}</td><td data-label="Tickets">${m.openTickets}</td></tr>`).join('')}</table></div></section>
@@ -483,7 +490,7 @@ export function renderAdminMonitoring(){
 }
 export function setTckAssignee(tid,name){api(`/tickets/${tid}/reassign`,{method:'POST',body:JSON.stringify({assignedTo:name})}).then(u=>{Object.assign(S.tickets.find(x=>x.id===tid),u);say('Reassigned');render()}).catch(e=>say(e.message));}
 export function renderAdminTickets(){
-  const assignees=[...S.mentors.map(m=>m.name),'Dr. Meenakshi Sundaram'];
+  const assignees=[...new Set([...S.mentors.map(m=>m.name),...S.departments.map(d=>d.head).filter(Boolean)])];
   return hdr('Ticket<br>Administration',stat('inbox',S.tickets.length,'All tickets'))+`
   <div class="grid2">${S.tickets.map(t=>`<article class="card stack"><div class="row bt"><b>${esc(t.id)} · ${esc(t.title)}</b>${stPill(t.status)}</div><div class="mut sm">Team ${esc(t.teamId)} · Assigned: ${esc(t.assignedTo)}</div><div class="row">${dd('Assignee',t.assignedTo,assignees,`((v)=>setTckAssignee('${t.id}',v))`)}<button class="btn s d" onclick="api('/tickets/${t.id}/escalate',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Escalated');render()}).catch(e=>say(e.message))">Escalate</button></div></article>`).join('')}</div>`;
 }
@@ -493,9 +500,8 @@ export function openNewAnnouncementModal(){
 export function loadUploads(){
   if(S._uploadsLoading||S.uploadsLoaded) return;
   S.uploadsNote='';
-  if(DEMO_MODE){S.uploadsLoaded=true;return;}
   S._uploadsLoading=true;
-  api('/uploads').then(d=>{S._uploadsLoading=false;S.uploadsLoaded=true;if(d&&Array.isArray(d.items)){S.uploads=d.items;S.uploadsNote='';}if(S.route==='uploads')render();}).catch(()=>{S._uploadsLoading=false;S.uploadsLoaded=true;if(S.route==='uploads')render();});
+  api('/uploads').then(d=>{S._uploadsLoading=false;S.uploadsLoaded=true;if(d&&Array.isArray(d.items)){S.uploads=d.items;S.uploadsNote='';}if(S.route==='uploads')render();}).catch(e=>{S._uploadsLoading=false;S.uploadsLoaded=true;S.uploadsNote=e.message||'Could not load uploaded files.';say(S.uploadsNote);if(S.route==='uploads')render();});
 }
 export function renderUploads(){
   loadUploads();
@@ -507,7 +513,7 @@ export function renderUploads(){
       <p class="mut sm">Uploads go to POST /uploads. Admins and the uploader can delete a file from the list below.</p>
     </section>
     <section class="card stack"><div class="ch"><h2>Uploaded files</h2></div>
-      ${S.uploadsNote?`<p class="mut sm">${esc(S.uploadsNote)}</p>`:''}
+      ${S.uploadsNote?`<p class="mut sm">${esc(S.uploadsNote)}</p><button class="btn s g" onclick="S.uploadsLoaded=false;S.uploadsNote='';render()">Retry</button>`:''}
       ${list.length?list.map(u=>`<div class="row bt row-sep"><div><b>${esc(u.filename||'Untitled')}</b><div class="mut sm">${u.size_bytes?Math.round(u.size_bytes/1024)+' KB · ':''}Uploaded by ${esc(u.uploaded_by||'—')}</div></div><div class="row"><a class="btn s g" href="${esc(u.url||('/api/v1/uploads/'+u.id))}" target="_blank" rel="noopener">Download</a><button class="btn s d" onclick="deleteUploadWithUndo('${u.id}')">Delete</button></div></div>`).join(''):'<div class="empty sm">No uploaded files yet.</div>'}
     </section>
   </div>`;
@@ -533,12 +539,18 @@ export function renderAdminSettings(){
 }
 
 /* ==================== DEPARTMENT HEAD (SECTION 7) ==================== */
+export function reassignEscalatedTicket(tid){
+  const dept=S.user.dept||S.departments[0]?.id;
+  const to=(S.mentors.find(m=>m.dept===dept)||S.mentors[0])?.name;
+  if(!to){say('No mentor available to reassign to');return;}
+  api(`/tickets/${tid}/reassign`,{method:'POST',body:JSON.stringify({assignedTo:to})}).then(u=>{Object.assign(S.tickets.find(x=>x.id===tid),u);say('Reassigned to '+to);render();}).catch(e=>say(e.message));
+}
 export function renderDeptHeadOverview(){
   const dept=S.user.dept||S.departments[0]?.id||'IT',teams=S.teams.filter(t=>t.dept===dept),mentors=S.mentors.filter(m=>m.dept===dept),escT=S.tickets.filter(t=>t.status==='Escalated');
   return hdr(`${esc(dept)}<br>Department`,stat('folder',teams.length,`${dept} Teams`)+stat('users',mentors.length,`${dept} Mentors`)+stat('bolt',escT.length,'Escalated tickets','<span class="pill">Action</span>'),`<button class="btn" onclick="exportCsv('teams')">${ic('dl')}Export ${esc(dept)} CSV</button>`)+`
   <div class="grid2">
     <section class="card wrap"><div class="ch"><h2>${esc(dept)} Teams & Progress</h2></div><table class="tt"><tr><th>Team</th><th>Mentor</th><th>Milestone</th><th>Progress</th><th>Status</th></tr>${teams.map(t=>`<tr><td data-label="Team"><b>${esc(t.id)} · ${esc(t.name)}</b></td><td data-label="Mentor">${esc(myMentor(t)?myMentor(t).name:'—')}</td><td data-label="Milestone">${esc(t.milestone)}</td><td data-label="Progress">${t.progress}%</td><td data-label="Status">${stPill(t.status)}</td></tr>`).join('')}</table></section>
-    <section class="card stack"><div class="ch"><h2>Escalated Tickets</h2></div>${escT.map(t=>`<div class="row bt row-sep"><div><b>${esc(t.id)} · ${esc(t.title)}</b><div class="mut sm">${esc(t.desc)}</div></div><div class="row"><button class="btn s g" onclick="api('/tickets/${t.id}/reassign',{method:'POST',body:JSON.stringify({assignedTo:'Dr. Kavitha Subramanian'})}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Reassigned');render()}).catch(e=>say(e.message))">Reassign</button><button class="btn s" onclick="api('/tickets/${t.id}/resolve',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Resolved');render()}).catch(e=>say(e.message))">Resolve</button></div></div>`).join('')||'<div class="empty sm">No escalated tickets.</div>'}</section>
+    <section class="card stack"><div class="ch"><h2>Escalated Tickets</h2></div>${escT.map(t=>`<div class="row bt row-sep"><div><b>${esc(t.id)} · ${esc(t.title)}</b><div class="mut sm">${esc(t.desc)}</div></div><div class="row"><button class="btn s g" onclick="reassignEscalatedTicket('${t.id}')">Reassign</button><button class="btn s" onclick="api('/tickets/${t.id}/resolve',{method:'POST'}).then(u=>{Object.assign(S.tickets.find(x=>x.id==='${t.id}'),u);say('Resolved');render()}).catch(e=>say(e.message))">Resolve</button></div></div>`).join('')||'<div class="empty sm">No escalated tickets.</div>'}</section>
   </div>`;
 }
 
@@ -698,7 +710,6 @@ async function handleDropFile(dz,file){
     }catch(err){say(err.message);}
     return;
   }
-  if(kind==='comp'){say('This is a demo component — no file was uploaded.');return;}
   if(!S.token){
     const form=dz.closest('form');
     const inp=form?.querySelector(kind==='task'?'input[name=ev]':'input[name=img]');

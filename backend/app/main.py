@@ -18,7 +18,7 @@ from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import settings
-from .routers import admin, auth, mentors, problems, resources, students, submissions, tasks, teams, tickets
+from .routers import admin, auth, mentors, problems, public, resources, students, submissions, tasks, teams, tickets
 from .security import (
     RATE_LIMIT_CSV_IMPORT_CONFIRM,
     RATE_LIMIT_CSV_IMPORT_PREVIEW,
@@ -205,6 +205,7 @@ async def persist_mutations(request: Request, call_next):
 
 for rtr in (
     auth.router,
+    public.router,
     students.router,
     teams.router,
     mentors.router,
