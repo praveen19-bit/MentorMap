@@ -27,11 +27,37 @@ uvicorn app.main:app --reload --port 8000
 - API: http://localhost:8000/api/v1 — interactive docs at
   http://localhost:8000/docs (disabled in production).
 - Health: http://localhost:8000/health → `{"status": "ok", ...}`.
-- Frontend: http://localhost:8000/ (served from `frontend/`).
+- Frontend: http://localhost:8000/ (served from `frontend/dist/` when built,
+  falling back to the legacy single-file `frontend/`).
 
 Local dev works out of the box with SQLite (`sqlite:///./mentormap.db`,
 created next to the backend on first start) and local disk uploads
 (`backend/uploads/`, gitignored).
+
+## Frontend build & deploy
+
+The portal frontend is Vite + Tailwind CSS v4 + GSAP (vanilla JS, no
+framework). Sources live in `frontend/src/` (`index.html`, `styles/main.css`,
+`js/`); the entry is `frontend/src/js/main.js`.
+
+```bash
+cd frontend && npm install && npm run build
+```
+
+That produces the committed `frontend/dist/` (Vite output, `base: './'`).
+FastAPI serves `frontend/dist/` when it contains `index.html` and falls
+back to the legacy single-file `frontend/` otherwise (see the mount at the
+bottom of `backend/app/main.py`).
+
+Render needs no dashboard change: the service build is pip-only with no
+Node step and `render.yaml` does not drive it, so the only deploy path is
+the committed `dist/` — **always rebuild and commit `frontend/dist/` after
+changing `frontend/src/`**, or production keeps serving the old build.
+
+- Dev server (hot reload, not the FastAPI mount): `cd frontend && npm run dev`.
+- `DEMO_MODE=false` in the repo copy (`frontend/src/js/api.js`), so the UI
+  calls the real `/api/v1` backend; on network failure `api()` falls back
+  to local demo data so the UI never blocks.
 
 ## Environment variables
 

@@ -23,4 +23,4 @@ services:
       # Explicit frontend origin only, e.g. https://mentormap.onrender.com
       # The app now refuses to start in production with "*".
       - key: CORS_ORIGINS
-        value: https://mentormap.onrender.com
+        value: https://mentormap-f7ad.onrender.com
