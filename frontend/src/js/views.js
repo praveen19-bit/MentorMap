@@ -872,6 +872,7 @@ function renderDemoPurgeCard(){
     <p class="mut sm">Removes demo announcements, resources, notifications and audit entries left over from the old seed data. Real college data is never touched.</p>
     ${r?`<div class="row bt"><span>Demo items removed</span><b>${r.total_deleted}</b></div>${rows||'<p class="mut sm">Nothing left to remove — the database is already clean.</p>'}`:''}
     ${err?`<p class="err-text">${esc(err)}</p>`:''}
+    ${S._purgeStale?`<p class="mut sm">Cleaned up on the server, but this tab could not reload the fresh data — the list above may still show old rows. <button class="btn s g" onclick="location.reload()">Refresh the page</button></p>`:''}
     <div class="row"><button class="btn d" ${running?'disabled':''} onclick="${err?'runDemoPurge()':'confirmDemoPurge()'}">${running?'Cleaning up…':err?'Retry clean-up':'Clean up demo data'}</button></div></section>`;
 }
 export function confirmDemoPurge(){
@@ -879,12 +880,36 @@ export function confirmDemoPurge(){
 }
 export function runDemoPurge(){
   if(S._purgeRunning) return;
-  S._purgeRunning=true; S._purgeError=null; render();
-  api('/admin/purge-demo-data',{method:'POST'}).then(async d=>{
+  S._purgeRunning=true; S._purgeError=null; S._purgeStale=false; render();
+  // A request that hangs (e.g. clicked while a deploy was switching
+  // instances) used to wedge the button forever: the promise never
+  // settled, _purgeRunning stayed true, and every later click did
+  // nothing. Abort after 30s so the button always comes back.
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),30000);
+  api('/admin/purge-demo-data',{method:'POST',signal:ctrl.signal}).then(async d=>{
+    clearTimeout(timer);
+    // The purge itself succeeded on the server (and is saved there).
+    // A failed reload after it must never be reported as a failed
+    // clean-up: the rows are gone server-side, this tab is just stale.
     S._purgeRunning=false; S._purgeResult=d;
-    await hydrateWorkspace(); render();
+    try{ await hydrateWorkspace(); }
+    catch(_){ S._purgeStale=true; }
+    render();
     say('Demo data cleaned up — '+d.total_deleted+' item(s) removed');
-  }).catch(e=>{S._purgeRunning=false; S._purgeError=e.message||'Could not clean up demo data'; render(); say(S._purgeError);});
+  }).catch(e=>{
+    clearTimeout(timer);
+    S._purgeRunning=false;
+    S._purgeError=(e&&e.name==='AbortError')?'The clean-up timed out — the server may have been restarting. Please try again.':(e.message||'Could not clean up demo data');
+    render(); say(S._purgeError);
+  });
+}
+/* Reload the workspace from the server into this tab. Use it after a
+   redeploy or a server-side clean-up: the pages otherwise keep showing
+   the data loaded when you signed in. */
+export async function reloadWorkspace(){
+  try{ await hydrateWorkspace(); render(); say('Data reloaded from the server'); }
+  catch(e){ say(e.message||'Could not reload data'); }
 }
 export function setAdmDept(v){S.adminStudentDept=v;S.adminStudentPage=1;S.adminStudents=null;render();}
 export function setAdmYear(v){S.adminStudentYear=v;S.adminStudentPage=1;S.adminStudents=null;render();}
@@ -1136,11 +1161,16 @@ export function renderUploads(){
   </div>`;
 }
 export function renderAdminContent(){
+  // This page renders the workspace loaded when you signed in, so after
+  // a server-side clean-up (or a redeploy) it can still show rows that
+  // are already gone. Only warn when demo ids are actually present, and
+  // offer a reload straight from the server.
+  const demoHere=(S.announcements||[]).some(a=>a.id==='ANN-01'||a.id==='ANN-02')||(S.resources||[]).some(r=>['RES-01','RES-02','RES-03','RES-04'].includes(r.id));
   return hdr('Resources &<br>Announcements',stat('bell',S.announcements.length,'Announcements'),`<button class="btn" onclick="openNewAnnouncementModal()">${ic('plus')}New announcement</button>`)+
   `<div class="stack">
-  <section class="card stack"><div class="ch"><h2>Seeing old demo rows?</h2></div>
-    <p class="mut sm">Resources and announcements on this page come only from the live database — the page shows exactly what the API returns, with no local demo data or fallback. If old demo rows are still listed, run “Clean up demo data” from the Overview page: it deletes only the known demo rows and never touches real college data. After a clean-up this page reloads from the API, so removed rows cannot come back.</p>
-    <div class="row"><button class="btn s g" onclick="go('overview')">Go to Overview → Clean up demo data</button></div></section>
+  ${demoHere?`<section class="card stack"><div class="ch"><h2>Seeing old demo rows?</h2></div>
+    <p class="mut sm">This page shows the data loaded when you signed in. If old demo rows are still listed, reload it from the server — or run “Clean up demo data” from the Overview page, which deletes only the known demo rows and never touches real college data.</p>
+    <div class="row"><button class="btn s g" onclick="reloadWorkspace()">Reload data from server</button><button class="btn s g" onclick="go('overview')">Go to Overview → Clean up demo data</button></div></section>`:''}
   <section class="card stack">${S.announcements.map(a=>`<div class="act">${av('AN')}<div><b>${esc(a.title)}</b> <span class="tag">${esc(a.audience)}</span><span class="mut sm">${esc(a.body)}</span></div></div>`).join('')}</section><section class="card stack"><div class="ch"><h2>Uploads</h2><button class="btn s g" onclick="go('uploads')">Open uploads</button></div><p class="mut sm">File uploads with download links. Open the Uploads page to list, download, and delete files.</p></section>${renderResources(true)}</div>`;
 }
 export function renderAdminSubmissions(){
