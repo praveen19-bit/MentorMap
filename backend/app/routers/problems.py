@@ -39,7 +39,13 @@ def list_problems(
     page_size: int = Query(20, ge=1, le=100),
     current_user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
-    items = apply_search(store.problems, q, ["id", "title", "problem", "context", "target"])
+    # FR-DEP-02: students/mentors see only problems of their own
+    # department — where the record carries a dept. Problem statements
+    # without a dept are program-wide and stay visible to everyone.
+    items = store.problems
+    if current_user["role"] in ("student", "mentor"):
+        items = [p for p in items if not p.get("dept") or p["dept"] == current_user.get("dept")]
+    items = apply_search(items, q, ["id", "title", "problem", "context", "target"])
     return paginate(items, page, page_size)
 
 

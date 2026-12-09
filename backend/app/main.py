@@ -30,7 +30,7 @@ from .security import (
     limiter,
     visible_team_ids,
 )
-from .store import store
+from .store import annotate_at_risk, public_task, public_ticket, store
 
 # ---------------------------------------------------------------------------
 # Structured (JSON-ish) logging
@@ -213,6 +213,7 @@ for rtr in (
     mentors.router,
     problems.router,
     tasks.router,
+    tasks.milestones_router,
     tickets.router,
     resources.router,
     submissions.router,
@@ -249,9 +250,12 @@ def bootstrap(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[
 
     return {
         "students": students_list,
-        "teams": [t for t in store.teams if t["id"] in tids],
-        "tasks": [t for t in store.tasks if t["teamId"] in tids],
-        "tickets": [t for t in store.tickets if t["teamId"] in tids],
+        # Teams carry computed atRisk/atRiskReasons (PRD §11.3 — computed
+        # on read, never stored); tasks/tickets carry normalised
+        # timestamped history/timeline entries.
+        "teams": [annotate_at_risk(t) for t in store.teams if t["id"] in tids],
+        "tasks": [public_task(t) for t in store.tasks if t["teamId"] in tids],
+        "tickets": [public_ticket(t) for t in store.tickets if t["teamId"] in tids],
         "mentors": mentors_list,
         "departments": store.departments,
         "problems": store.problems,

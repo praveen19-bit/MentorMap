@@ -54,6 +54,28 @@ export function dd(label,value,opts,onSelect){
   return `<div class="dd"><button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false">${label?`<span class="mut">${esc(label)}:</span> `:''}<b>${esc(value)}</b><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><div class="dd-menu" role="listbox">${opts.map(o=>{const v=typeof o==='object'?o.v:o,t=typeof o==='object'?o.t:o;return `<button type="button" class="dd-opt ${v===value||t===value?'on':''}" onclick="${onSelect}('${esc(v)}')"><span>${esc(t)}</span>${v===value||t===value?'<span>✓</span>':''}</button>`;}).join('')}</div></div>`;
 }
 
+/* Real timestamps, displayed in the user's local timezone. Stored
+   timestamps are UTC ISO strings; anything that is not a parseable
+   ISO/epoch value is returned verbatim (old display strings such as
+   "Yesterday, 4:15 PM" or "2h ago" survive unchanged). */
+const _dtf=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+export const fmtDate=v=>{
+  if(v==null||v==='') return '';
+  if(typeof v==='number'){const d=new Date(v);return isNaN(d)?String(v):_dtf.format(d);}
+  const s=String(v);
+  if(!/^\d{4}-\d{2}-\d{2}/.test(s)) return s;
+  const d=new Date(s);
+  return isNaN(d)?s:_dtf.format(d);
+};
+/* History / timeline entries arrive either as old plain strings or as new
+   objects {text, at: <UTC ISO>, by?}. Normalise both shapes. */
+export const fmtHist=h=>{
+  if(typeof h==='string') return {text:h,at:'',by:''};
+  if(h&&typeof h==='object') return {text:h.text??h.summary??h.message??'',at:h.at??h.time??h.createdAt??'',by:h.by??h.actor??h.author??''};
+  return {text:String(h??''),at:'',by:''};
+};
+export const histItem=h=>{const e=fmtHist(h);return `<div class="tl-item sm">${e.by?`<b>${esc(e.by)}</b> `:''}${esc(e.text)}${e.at?` <span class="mut">· ${esc(fmtDate(e.at))}</span>`:''}</div>`;};
+
 /* ==================== STATE & INDIAN COLLEGE DATA ==================== */
 export const S={
   theme:'light',
@@ -76,6 +98,16 @@ export const S={
   notifError:false,
   adminStudents:null,
   adminStudentsTotal:0,
+  adminUsers:null,
+  adminUsersTotal:0,
+  adminUsersPage:1,
+  adminUsersSearch:'',
+  exportIncludePhone:false,
+  monitorTeamId:null,
+  _restoreFileName:null,
+  _restoreSnapshot:null,
+  _restoreResult:null,
+  _restoreError:null,
   importPreview:null,
   uploads:[],
   uploadsNote:'',

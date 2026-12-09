@@ -388,7 +388,9 @@ def ensure_team_access(user: dict[str, Any], team_id: str) -> dict[str, Any]:
 #: ``attachment`` with ``application/octet-stream`` (see
 #: ``services.storage.safe_content_disposition``), never ``inline``,
 #: and never from the app's own origin with a sniffable content type.
-#: There is still no virus scan — that is an open TODO (audit 3.9).
+#: Virus scanning is an opt-in hook, not a bundled scanner:
+#: ``services.storage.scan_upload`` shells to ``clamdscan`` when
+#: ``settings.virus_scan_enabled`` is true; disabled by default (audit 3.9).
 ALLOWED_UPLOAD_EXTENSIONS: frozenset[str] = frozenset(
     {"jpg", "jpeg", "png", "pdf", "xlsx", "csv", "apk", "aab"}
 )

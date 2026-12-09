@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
 from ..security import ensure_team_access, get_current_user, require_role, visible_team_ids
-from ..store import apply_search, next_id, paginate, store
+from ..store import apply_search, history_entry, next_id, paginate, public_ticket, store, utc_now_iso
 
 router = APIRouter(prefix="/tickets", tags=["Tickets"])
 
@@ -73,7 +73,7 @@ def list_tickets(
     if status_filter != "All":
         items = [t for t in items if t["status"] == status_filter]
     items = apply_search(items, q, ["id", "title", "category", "priority", "desc", "createdBy", "assignedTo"])
-    return paginate(items, page, page_size)
+    return paginate([public_ticket(t) for t in items], page, page_size)
 
 
 @router.get("/{ticket_id}")
@@ -82,7 +82,7 @@ def get_ticket(ticket_id: str, current_user: dict[str, Any] = Depends(get_curren
     if not tck:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
     ensure_team_access(current_user, tck["teamId"])
-    return tck
+    return public_ticket(tck)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -106,7 +106,8 @@ def create_ticket(
         "assignedTo": mentor["name"] if mentor else "Unassigned",
         "image": payload.image,
         "desc": payload.desc,
-        "timeline": [f"Opened by {current_user['name']} · just now"],
+        "createdAt": utc_now_iso(),
+        "timeline": [history_entry(f"Opened by {current_user['name']}", by=current_user["id"])],
     }
     store.tickets.insert(0, tck)
     store.log_audit(current_user["name"], "create_ticket", tid, payload.title)
@@ -125,7 +126,15 @@ def comment_ticket(
     if not tck:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
     ensure_team_access(current_user, tck["teamId"])
-    tck["timeline"].append(f"Comment by {current_user['name']}: {payload.text}")
+    tck["timeline"].append(history_entry(f"Comment by {current_user['name']}: {payload.text}", by=current_user["id"]))
+    # FR-ADM-06: ticket comments are audit-logged (comment text truncated
+    # in the summary; the full text stays on the ticket timeline).
+    store.log_audit(
+        current_user["name"],
+        "comment_ticket",
+        ticket_id,
+        f"Comment by {current_user['name']}: {payload.text[:120]}",
+    )
     return tck
 
 
@@ -141,7 +150,7 @@ def start_ticket(
     ensure_team_access(current_user, tck["teamId"])
     _check_transition(tck, ("Open", "Escalated"), "start progress on")
     tck["status"] = "In progress"
-    tck["timeline"].append(f"Work started by {current_user['name']}")
+    tck["timeline"].append(history_entry(f"Work started by {current_user['name']}", by=current_user["id"]))
     store.log_audit(current_user["name"], "start_ticket", ticket_id, "Ticket moved to In progress")
     return tck
 
@@ -157,7 +166,7 @@ def escalate_ticket(
     ensure_team_access(current_user, tck["teamId"])
     _check_transition(tck, ("Open", "In progress"), "escalate")
     tck["status"] = "Escalated"
-    tck["timeline"].append(f"Escalated by {current_user['name']}")
+    tck["timeline"].append(history_entry(f"Escalated by {current_user['name']}", by=current_user["id"]))
     store.log_audit(current_user["name"], "escalate_ticket", ticket_id, "Ticket escalated")
     team = store.get_team(tck["teamId"])
     if team:
@@ -183,7 +192,7 @@ def resolve_ticket(
     ensure_team_access(current_user, tck["teamId"])
     _check_transition(tck, TICKET_OPEN, "resolve")
     tck["status"] = "Resolved"
-    tck["timeline"].append(f"Marked Resolved by {current_user['name']}")
+    tck["timeline"].append(history_entry(f"Marked Resolved by {current_user['name']}", by=current_user["id"]))
     store.log_audit(current_user["name"], "resolve_ticket", ticket_id, "Ticket resolved")
     _notify_user_by_name(tck.get("createdBy", ""), f"Ticket {ticket_id} marked Resolved — please confirm")
     store.recompute_mentor_open_tickets(tck.get("assignedTo", ""))
@@ -202,7 +211,7 @@ def confirm_resolved(
     if tck["status"] != "Resolved":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only Resolved tickets can be confirmed")
     tck["status"] = "Closed"
-    tck["timeline"].append(f"Confirmed resolved & closed by {current_user['name']}")
+    tck["timeline"].append(history_entry(f"Confirmed resolved & closed by {current_user['name']}", by=current_user["id"]))
     store.log_audit(current_user["name"], "close_ticket", ticket_id, "Confirmed resolved by student")
     _notify_user_by_name(tck.get("assignedTo", ""), f"Ticket {ticket_id} confirmed Closed by {current_user['name']}")
     store.recompute_mentor_open_tickets(tck.get("assignedTo", ""))
@@ -230,7 +239,7 @@ def reopen_ticket(
             detail=f"Only a Resolved ticket can be reopened (current status: {tck['status']})",
         )
     tck["status"] = "Open"
-    tck["timeline"].append(f"Reopened by {current_user['name']}")
+    tck["timeline"].append(history_entry(f"Reopened by {current_user['name']}", by=current_user["id"]))
     store.log_audit(current_user["name"], "reopen_ticket", ticket_id, "Ticket reopened")
     _notify_user_by_name(tck.get("assignedTo", ""), f"Ticket {ticket_id} reopened by {current_user['name']}")
     store.recompute_mentor_open_tickets(tck.get("assignedTo", ""))
@@ -263,7 +272,7 @@ def reassign_ticket(
         )
     old_assignee = tck.get("assignedTo", "")
     tck["assignedTo"] = target["name"]
-    tck["timeline"].append(f"Reassigned to {target['name']} by {current_user['name']}")
+    tck["timeline"].append(history_entry(f"Reassigned to {target['name']} by {current_user['name']}", by=current_user["id"]))
     store.log_audit(current_user["name"], "reassign_ticket", ticket_id, f"Assigned to {target['name']}")
     store.add_notification(target["id"], f"Ticket {ticket_id} reassigned to you: {tck['title']}")
     store.recompute_mentor_open_tickets(old_assignee)

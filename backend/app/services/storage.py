@@ -19,7 +19,11 @@ P0 hardening (audit 2026-12-09, section 3.9/3.10):
 ``apk``/``aab`` remain in the allow-list because they are the teams'
 actual deliverables, but they are stored as opaque bytes and served only
 as ``attachment`` with ``application/octet-stream``; the server never
-executes or sniffs them as code. There is still no virus scan (open TODO).
+executes or sniffs them as code. Virus scanning is an opt-in hook:
+:func:`scan_upload` shells to ``clamdscan`` when
+``settings.virus_scan_enabled`` is true (ClamAV installed out of band);
+it is disabled by default and a documented no-op otherwise — no scanner
+is bundled and no new dependency was added.
 """
 from __future__ import annotations
 
@@ -27,6 +31,9 @@ import io
 import logging
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import unicodedata
 import zipfile
 from pathlib import Path
@@ -215,6 +222,73 @@ async def read_and_validate_upload(
         upload_file.filename or "upload.bin", data, upload_file.content_type
     )
     return data, detected
+
+
+# ---------------------------------------------------------------------------
+# Virus-scan hook point (PRD §9 file safety; optional ClamAV integration)
+# ---------------------------------------------------------------------------
+
+def scan_upload(data: bytes, filename: str) -> None:
+    """Virus-scan hook point for an upload's bytes.
+
+    Behaviour:
+    - ``virus_scan_enabled`` false (default): documented no-op — the
+      upload proceeds with only the allow-list / magic-byte checks.
+    - enabled and ``clamdscan`` available: the bytes are written to a
+      temp file and scanned. Exit 0 = clean; exit 1 = virus found, the
+      upload is rejected with :class:`InvalidUploadError`; any other
+      exit code (scanner error) is logged and the upload is allowed —
+      the scanner is optional infrastructure, so a broken scanner must
+      not take uploads down (fail open, loudly).
+    - enabled but ``clamdscan`` missing: logged as a warning and the
+      upload proceeds (same fail-open rule).
+
+    To enable: install ClamAV on the host (``apt install clamav-daemon``,
+    or the ``clamdscan`` binary on the Render host) and set
+    ``VIRUS_SCAN_ENABLED=true``. No scanner is bundled with this repo
+    and no new dependency was added.
+    """
+    if not getattr(settings, "virus_scan_enabled", False):
+        return
+    clamdscan = shutil.which("clamdscan")
+    if clamdscan is None:
+        logger.warning(
+            "virus_scan_enabled=true but 'clamdscan' is not installed; "
+            "skipping virus scan for %s",
+            filename,
+        )
+        return
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix="_mdcp_scan") as tmp:
+            tmp.write(data)
+            tmp_path = tmp.name
+        result = subprocess.run(
+            [clamdscan, "--no-summary", tmp_path],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired:
+        logger.warning("clamdscan timed out for %s; allowing upload", filename)
+        return
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+    if result.returncode == 0:
+        return
+    if result.returncode == 1:
+        logger.warning("virus scan rejected upload %s: %s", filename, result.stdout.strip())
+        raise InvalidUploadError("File failed the virus scan and was rejected")
+    logger.warning(
+        "clamdscan exited %s for %s (%s); allowing upload",
+        result.returncode,
+        filename,
+        (result.stderr or result.stdout).strip(),
+    )
 
 
 # ---------------------------------------------------------------------------

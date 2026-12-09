@@ -34,13 +34,49 @@ export function theme(t){
   const mb=$('[data-r=moon]');
   if(mb)mb.innerHTML=ic(document.documentElement.dataset.theme==='dark'?'sun':'moon');
 }
-export function exportCsv(kind){
-  const rows=kind==='students'
-    ?[['ID','Name','Email','Dept','Year','Section','Team'],...S.students.map(s=>[s.id,s.name,s.email,s.dept,s.year,s.section,s.teamId])]
-    :[['ID','Name','Dept','Milestone','Progress','Status'],...S.teams.map(t=>[t.id,t.name,t.dept,t.milestone,t.progress+'%',t.status])];
+/* Download a file from the backend (CSV export, backup JSON, …) with the
+   caller's auth token, using the filename the server suggests. */
+export async function downloadFile(path,fallbackName){
+  const headers={};
+  if(S.token)headers['Authorization']='Bearer '+S.token;
+  const res=await fetch('/api/v1'+path,{credentials:'include',headers});
+  if(!res.ok){
+    let msg='Download failed ('+res.status+')';
+    try{const d=await res.json();if(d.detail)msg=d.detail;}catch(_){}
+    throw new Error(msg);
+  }
+  const blob=await res.blob();
+  const cd=res.headers.get('Content-Disposition')||'';
+  const m=/filename="?([^";]+)"?/.exec(cd);
+  const name=m?m[1]:fallbackName;
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n')],{type:'text/csv'}));
-  a.download=`mdcp-${kind}.csv`;a.click();say(`Exported mdcp-${kind}.csv`);
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  return name;
+}
+/* Every export is a server-side CSV of the currently filtered view —
+   never built client-side from in-memory state. include_phone is
+   admin-only and logged server-side; it defaults off. */
+export async function exportCsv(kind){
+  const params=new URLSearchParams();
+  if(S.exportIncludePhone)params.set('include_phone','true');
+  let path;
+  if(kind==='students'){
+    if((S.search||'').trim())params.set('q',S.search.trim());
+    if(S.adminStudentDept&&S.adminStudentDept!=='All')params.set('dept',S.adminStudentDept);
+    if(S.adminStudentYear&&S.adminStudentYear!=='All')params.set('year',S.adminStudentYear);
+    path='/students/export';
+  }
+  else if(kind==='teams') path='/reports/teams/export';
+  else if(kind==='mentors') path='/admin/export/mentors';
+  else if(kind==='tickets') path='/admin/export/tickets';
+  else if(kind==='submissions') path='/admin/export/submissions';
+  else {say('Unknown export: '+kind);return;}
+  const qs=params.toString();
+  try{
+    const name=await downloadFile(path+(qs?'?'+qs:''),`mdcp-${kind}.csv`);
+    say('Exported '+name);
+  }catch(e){say(e.message||'Export failed');}
 }
 export function palette(){
   const m=modal('Search','Students, teams, tasks, and tickets. Press Esc to close.',`<label class="srch">${ic('search')}<input id="ps" placeholder="Search MDCP…" aria-label="Search MDCP"></label><div id="pr" class="mt-12"></div>`);

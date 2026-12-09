@@ -3,14 +3,25 @@ from __future__ import annotations
 
 import csv
 import io
+import json
+import secrets
+import string
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from ..security import get_current_user, require_role, validate_portal_settings, visible_team_ids
+from ..security import (
+    get_current_user,
+    hash_password,
+    require_role,
+    revoke_all_tokens_for_user,
+    validate_portal_settings,
+    visible_team_ids,
+)
 from ..services import storage
 from ..services.storage import (
     InvalidUploadError,
@@ -18,8 +29,9 @@ from ..services.storage import (
     download_headers,
     ensure_upload_access,
     read_and_validate_upload,
+    scan_upload,
 )
-from ..store import apply_search, next_id, paginate, store
+from ..store import apply_search, compute_at_risk, next_id, paginate, store
 
 router = APIRouter(tags=["Admin & Operations"])
 
@@ -69,13 +81,23 @@ def portal_overview(current_user: dict[str, Any] = Depends(get_current_user)) ->
     teams = [t for t in store.teams if t["id"] in tids]
     tickets = [t for t in store.tickets if t["teamId"] in tids]
     tasks = [t for t in store.tasks if t["teamId"] in tids]
+    # At-risk is computed per team (§11.3), not read from a stored
+    # "At risk" status string. at_risk_teams is a list of
+    # {teamId, reasons}; at_risk_count keeps the old numeric shape.
+    at_risk = [
+        {"teamId": t["id"], "reasons": reasons}
+        for t in teams
+        for (_risky, reasons) in [compute_at_risk(t, store)]
+        if _risky
+    ]
     return {
         # Real counts, not the hardcoded 1024/256 the old code returned
         # for admins (audit 1.3). Admins see the whole portal; other
         # roles see only their visible teams.
         "total_students": len(store.students) if current_user["role"] == "admin" else len([s for s in store.students if s.get("teamId") in tids]),
         "total_teams": len(teams),
-        "at_risk_teams": len([t for t in teams if t["status"] == "At risk"]),
+        "at_risk_teams": at_risk,
+        "at_risk_count": len(at_risk),
         "overdue_tasks": len([t for t in tasks if t["status"] == "Overdue"]),
         "open_tickets": len([t for t in tickets if t["status"] in ("Open", "In progress", "Escalated")]),
         "escalated_tickets": len([t for t in tickets if t["status"] == "Escalated"]),
@@ -118,8 +140,22 @@ def export_teams_csv(current_user: dict[str, Any] = Depends(require_role("admin"
 
 
 @router.get("/audit-logs")
-def list_audit_logs(current_user: dict[str, Any] = Depends(require_role("admin", "department_head"))) -> dict[str, Any]:
-    return {"items": store.audit_logs, "total": len(store.audit_logs)}
+def list_audit_logs(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=100),
+    current_user: dict[str, Any] = Depends(require_role("admin", "department_head")),
+) -> dict[str, Any]:
+    """Paginated audit log (FR-ADM-06; default 50/page, max 100).
+
+    HODs see only entries carrying their department (the ``dept`` field
+    on each entry, added by the core worker's log_audit change).
+    Entries without a ``dept`` — program-wide actions, or entries
+    written before the field existed — are visible to admins only.
+    """
+    items = store.audit_logs
+    if current_user["role"] == "department_head":
+        items = [e for e in items if e.get("dept") == current_user.get("dept")]
+    return paginate(items, page, page_size)
 
 
 @router.post("/admin/purge-demo-data")
@@ -135,7 +171,8 @@ def purge_demo_data_endpoint(current_user: dict[str, Any] = Depends(require_role
 
 
 @router.get("/settings")
-def get_settings(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+def get_settings(current_user: dict[str, Any] = Depends(require_role("admin"))) -> dict[str, Any]:
+    # FR-AUTH-03: portal settings are admin-only (was any authenticated user).
     return store.settings
 
 
@@ -251,6 +288,423 @@ def activate_admin_user(
     return _public_admin_user(user)
 
 
+# ---------------------------------------------------------------------------
+# Admin password reset + user management (FR-AUTH-05, FR-MEN-01, FR-ADM-06)
+# ---------------------------------------------------------------------------
+
+def _generate_temp_password(length: int = 16) -> str:
+    """Random temporary password: 16 chars, at least one of each class
+    (lower, upper, digit, symbol). Generated with ``secrets``."""
+    classes = [string.ascii_lowercase, string.ascii_uppercase, string.digits, "!@#$%^&*"]
+    chars = [secrets.choice(cls) for cls in classes]
+    alphabet = "".join(classes)
+    chars += [secrets.choice(alphabet) for _ in range(length - len(classes))]
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
+
+
+class AdminUserUpdate(BaseModel):
+    name: Optional[str] = None
+    email: Optional[str] = None
+    dept: Optional[str] = None
+
+
+class AdminUserRoleUpdate(BaseModel):
+    role: Literal["student", "mentor", "department_head", "admin"]
+
+
+@router.post("/admin/users/{user_id}/reset-password")
+def reset_user_password(
+    user_id: str,
+    current_user: dict[str, Any] = Depends(require_role("admin")),
+) -> dict[str, Any]:
+    """Admin password reset (FR-AUTH-05).
+
+    Sets a random 16-char temporary password, forces a change on next
+    login, and revokes the user's existing sessions. The temporary
+    password is returned ONLY in this admin-only response — the admin
+    must share it with the user out of band; it is never logged.
+    """
+    user = store.users_by_id.get(user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    temp_password = _generate_temp_password()
+    user["password_hash"] = hash_password(temp_password)
+    user["must_change_password"] = True
+    revoke_all_tokens_for_user(user_id)
+    store.log_audit(
+        current_user["name"],
+        "reset_password",
+        user_id,
+        f"Admin reset password for {user['name']} (temporary password issued)",
+    )
+    return {
+        "user_id": user_id,
+        "temporaryPassword": temp_password,
+        "must_change_password": True,
+    }
+
+
+@router.patch("/admin/users/{user_id}")
+def update_admin_user(
+    user_id: str,
+    payload: AdminUserUpdate,
+    current_user: dict[str, Any] = Depends(require_role("admin")),
+) -> dict[str, Any]:
+    """Edit a user account (FR-MEN-01: the mentor-edit endpoint — mentors
+    mirror users). Editable: name, email, dept. Email must stay unique
+    (409). Audit-logged with before/after values. Dept/name/email changes
+    are mirrored into the mentor directory (for mentors) and the student
+    record (for students) so the directories cannot diverge from the
+    login account."""
+    user = store.users_by_id.get(user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    updates = {k: v for k, v in payload.model_dump(exclude_none=True).items()}
+    if "name" in updates:
+        updates["name"] = updates["name"].strip()
+    if "dept" in updates:
+        updates["dept"] = updates["dept"].strip()
+    if "email" in updates:
+        new_email = updates["email"].strip()
+        owner = store.find_user_by_email(new_email)
+        if owner is not None and owner.get("id") != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Email {new_email} is already registered to another user",
+            )
+        store.change_user_email(user_id, new_email)
+        updates["email"] = new_email
+    before = {k: user.get(k) for k in updates}
+    for k, v in updates.items():
+        user[k] = v
+    if user.get("role") == "mentor":
+        mentor = next((m for m in store.mentors if m["id"] == user_id), None)
+        if mentor is not None:
+            for k in ("name", "email", "dept"):
+                if k in updates:
+                    mentor[k] = updates[k]
+    st = store.get_student(user_id)
+    if st is not None:
+        for k in ("name", "email", "dept"):
+            if k in updates:
+                st[k] = updates[k]
+    after = {k: user.get(k) for k in updates}
+    changes = ", ".join(f"{k}: {before[k]!r} -> {after[k]!r}" for k in updates) or "no changes"
+    store.log_audit(current_user["name"], "update_user", user_id, f"Updated {user['name']}: {changes}")
+    return _public_admin_user(user)
+
+
+@router.patch("/admin/users/{user_id}/role")
+def change_user_role(
+    user_id: str,
+    payload: AdminUserRoleUpdate,
+    current_user: dict[str, Any] = Depends(require_role("admin")),
+) -> dict[str, Any]:
+    """Change a user's role (FR-AUTH-06 / PRD §3.3 privilege-elevation
+    audit path). The role must be one of the four PRD roles; the change
+    is audit-logged with before/after values."""
+    user = store.users_by_id.get(user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    old_role = user.get("role")
+    if old_role == payload.role:
+        return _public_admin_user(user)
+    user["role"] = payload.role
+    store.log_audit(
+        current_user["name"],
+        "change_role",
+        user_id,
+        f"Role for {user['name']}: {old_role} -> {payload.role}",
+    )
+    return _public_admin_user(user)
+
+
+@router.delete("/admin/users/{user_id}")
+def delete_admin_user(
+    user_id: str,
+    current_user: dict[str, Any] = Depends(require_role("admin")),
+) -> dict[str, str]:
+    """Delete a user account (PRD §9 privacy: record deletion).
+
+    Guards: an admin cannot delete their own account, and the last
+    remaining (active) admin cannot be deleted. The linked student or
+    mentor record is removed with the account; the user's sessions are
+    revoked. Audit-logged.
+    """
+    user = store.users_by_id.get(user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if user_id == current_user["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot delete your own account",
+        )
+    if user.get("role") == "admin":
+        remaining = [
+            u
+            for u in store.users_by_id.values()
+            if u.get("role") == "admin" and u["id"] != user_id and u.get("is_active", True)
+        ]
+        if not remaining:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot delete the last remaining admin",
+            )
+    store.students = [s for s in store.students if s["id"] != user_id]
+    store.mentors = [m for m in store.mentors if m["id"] != user_id]
+    store.users_by_id.pop(user_id, None)
+    for key in [k for k, u in store.users_by_email.items() if u is user]:
+        del store.users_by_email[key]
+    revoke_all_tokens_for_user(user_id)
+    store.log_audit(
+        current_user["name"],
+        "delete_user",
+        user_id,
+        f"Deleted {user.get('role')} account for {user['name']} (linked student/mentor record removed)",
+    )
+    return {"message": f"User {user_id} deleted"}
+
+
+# ---------------------------------------------------------------------------
+# Backup & restore (PRD §9 Reliability)
+# ---------------------------------------------------------------------------
+
+class RestoreRequest(BaseModel):
+    snapshot: dict[str, Any]
+    confirm: bool = False
+
+
+_RESTORE_REQUIRED: dict[str, type] = {
+    "students": list,
+    "teams": list,
+    "users": list,
+    "settings": dict,
+    "milestones": list,
+}
+
+
+@router.get("/admin/backup")
+def download_backup(current_user: dict[str, Any] = Depends(require_role("admin"))) -> Response:
+    """Download a full JSON snapshot of the workspace (FR-ADM / §9).
+
+    The snapshot is the store's own export format (the same shape
+    ``POST /admin/restore`` accepts), served as a dated attachment.
+    See README "Backup & restore" for the procedure.
+    """
+    snapshot = store._export_state()
+    filename = f"mdcp-backup-{datetime.now(timezone.utc).strftime('%Y-%m-%d')}.json"
+    store.log_audit(
+        current_user["name"],
+        "export_backup",
+        "admin",
+        f"Downloaded full backup ({len(snapshot.get('students', []))} students, "
+        f"{len(snapshot.get('teams', []))} teams, {len(snapshot.get('users', []))} users)",
+    )
+    payload = json.dumps(snapshot, ensure_ascii=False, indent=2)
+    return Response(
+        content=payload,
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/admin/restore")
+def restore_backup_endpoint(
+    payload: RestoreRequest,
+    current_user: dict[str, Any] = Depends(require_role("admin")),
+) -> dict[str, Any]:
+    """Restore a backup snapshot (FR-ADM / §9).
+
+    Body: ``{"snapshot": <state dict>, "confirm": true}``. The snapshot
+    must carry the expected top-level collections (at least
+    students/teams/users/settings/milestones) and ``confirm`` must be
+    ``true`` — otherwise 400 and nothing is changed. The whole store
+    state is replaced via the existing apply logic, saved, and the
+    restore is audit-logged with per-collection counts. There is no
+    undo besides restoring an earlier backup — download a fresh backup
+    before restoring.
+    """
+    if payload.confirm is not True:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Restore requires confirm=true",
+        )
+    snap = payload.snapshot
+    missing = [k for k in _RESTORE_REQUIRED if k not in snap]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Snapshot is missing required collections: {', '.join(missing)}",
+        )
+    wrong_type = [k for k, t in _RESTORE_REQUIRED.items() if not isinstance(snap[k], t)]
+    if wrong_type:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Snapshot collections have the wrong type: {', '.join(wrong_type)}",
+        )
+    store._apply_state(snap)
+    counts = {
+        k: len(v)
+        for k, v in snap.items()
+        if isinstance(v, (list, dict))
+    }
+    store.log_audit(
+        current_user["name"],
+        "restore_backup",
+        "admin",
+        "Restored backup: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())),
+    )
+    store.save_to_db()
+    return {"message": "Backup restored", "restored": counts}
+
+
+# ---------------------------------------------------------------------------
+# Server-side CSV exports (FR-ADM-05, §11.4)
+# ---------------------------------------------------------------------------
+
+def _csv_response(filename: str, header: list[str], rows: list[list[Any]]) -> StreamingResponse:
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(header)
+    writer.writerows(rows)
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+def _log_export(
+    current_user: dict[str, Any],
+    export_type: str,
+    filters: str,
+    row_count: int,
+    phone_included: bool = False,
+) -> None:
+    """Audit-log an export (FR-ADM-06): actor, type, filters, row count —
+    and explicitly when phone numbers were included (§11.4 PII)."""
+    detail = f"Exported {export_type} CSV ({row_count} rows, filters: {filters or 'none'})"
+    if phone_included:
+        detail += " [phone numbers included]"
+    store.log_audit(current_user["name"], "export", export_type, detail)
+
+
+def _phone_allowed(current_user: dict[str, Any], include_phone: bool) -> bool:
+    """Phone numbers are excluded from exports by default (§11.4 PII
+    minimisation). ``include_phone=true`` works for admins only — HODs
+    never receive phone numbers."""
+    return bool(include_phone) and current_user["role"] == "admin"
+
+
+@router.get("/admin/export/mentors")
+def export_mentors_csv(
+    include_phone: bool = False,
+    current_user: dict[str, Any] = Depends(require_role("admin", "department_head")),
+):
+    """Mentor directory CSV (FR-ADM-05). HODs see only their own
+    department. Mentor records carry no phone numbers, so there is no
+    phone column to include."""
+    items = store.mentors
+    if current_user["role"] == "department_head":
+        items = [m for m in items if m["dept"] == current_user.get("dept")]
+    rows = [
+        [m["id"], m["name"], m["email"], m["dept"], m.get("assignedTeams", 0), m.get("maxTeams", ""), m.get("openTickets", 0)]
+        for m in items
+    ]
+    _log_export(current_user, "mentors", "", len(rows))
+    return _csv_response(
+        "mdcp-mentors.csv",
+        ["ID", "Name", "Email", "Dept", "Assigned Teams", "Max Teams", "Open Tickets"],
+        rows,
+    )
+
+
+@router.get("/admin/export/tickets")
+def export_tickets_csv(
+    status: str = "All",
+    dept: str = "All",
+    current_user: dict[str, Any] = Depends(require_role("admin", "department_head")),
+):
+    """Ticket report CSV (FR-ADM-05). Honors ``?status=`` and ``?dept=``;
+    HODs are scoped to their own department (a ``dept`` outside it
+    yields no rows)."""
+    tids = visible_team_ids(current_user)
+    teams_by_id = {t["id"]: t for t in store.teams}
+    items = [t for t in store.tickets if t["teamId"] in tids]
+    if status != "All":
+        items = [t for t in items if t["status"] == status]
+    if dept != "All":
+        items = [t for t in items if teams_by_id.get(t["teamId"], {}).get("dept") == dept]
+    rows = [
+        [
+            t["id"],
+            t["teamId"],
+            teams_by_id.get(t["teamId"], {}).get("dept", ""),
+            t["title"],
+            t["category"],
+            t["priority"],
+            t["status"],
+            t.get("createdBy", ""),
+            t.get("assignedTo", ""),
+        ]
+        for t in items
+    ]
+    _log_export(current_user, "tickets", f"status={status}, dept={dept}", len(rows))
+    return _csv_response(
+        "mdcp-tickets.csv",
+        ["ID", "Team", "Dept", "Title", "Category", "Priority", "Status", "Created By", "Assigned To"],
+        rows,
+    )
+
+
+@router.get("/admin/export/submissions")
+def export_submissions_csv(
+    status: str = "All",
+    dept: str = "All",
+    current_user: dict[str, Any] = Depends(require_role("admin", "department_head")),
+):
+    """Submission report CSV (FR-ADM-05 / FR-SUB-05). Honors ``?status=``
+    and ``?dept=``; scoped to the caller's visible teams."""
+    tids = visible_team_ids(current_user)
+    teams = [t for t in store.teams if t["id"] in tids]
+    if dept != "All":
+        teams = [t for t in teams if t["dept"] == dept]
+    items = []
+    for t in teams:
+        sub = t.get("submission") or {}
+        if status != "All" and sub.get("status") != status:
+            continue
+        items.append((t, sub))
+    rows = [
+        [
+            t["id"],
+            t["name"],
+            t["dept"],
+            sub.get("githubUrl", ""),
+            sub.get("source", False),
+            sub.get("apk", False),
+            sub.get("aab", False),
+            sub.get("docs", False),
+            sub.get("demoVideo", ""),
+            sub.get("status", ""),
+            sub.get("feedback", ""),
+            sub.get("submitted_at", ""),
+            sub.get("submitted_by", ""),
+            sub.get("version", ""),
+        ]
+        for t, sub in items
+    ]
+    _log_export(current_user, "submissions", f"status={status}, dept={dept}", len(rows))
+    return _csv_response(
+        "mdcp-submissions.csv",
+        ["Team ID", "Team Name", "Dept", "GitHub URL", "Source", "APK", "AAB", "Docs",
+         "Demo Video", "Status", "Feedback", "Submitted At", "Submitted By", "Version"],
+        rows,
+    )
+
+
 @router.get("/notifications")
 def list_notifications(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     items = [n for n in store.notifications if n["userId"] in (current_user["id"], "all")]
@@ -315,6 +769,7 @@ def delete_upload(
                 target.unlink()
     except Exception:
         pass  # record is gone; a stray blob is harmless and retried never
+    store.log_audit(current_user["name"], "delete_upload", file_id, f"Deleted upload {rec.get('filename', file_id)}")
     return {"message": "Upload deleted"}
 
 
@@ -344,6 +799,13 @@ async def upload_file(
         )
     except InvalidUploadError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    # Virus-scan hook point (PRD §9): a no-op unless
+    # VIRUS_SCAN_ENABLED=true; with ClamAV installed it shells to
+    # clamdscan and rejects infected files (see services.storage).
+    try:
+        scan_upload(data, file.filename or "upload.bin")
+    except InvalidUploadError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     file_id = str(uuid.uuid4())
     meta = storage.save_file(
         file_id=file_id,
@@ -361,6 +823,7 @@ async def upload_file(
         **meta,
     }
     store.uploads.append(rec)
+    store.log_audit(current_user["name"], "upload_file", file_id, f"Uploaded {rec['filename']} ({len(data)} bytes)")
     return rec
 
 

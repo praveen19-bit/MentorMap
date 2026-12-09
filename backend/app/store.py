@@ -6,15 +6,196 @@ import json
 import os
 import secrets
 import threading
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime, timezone
 from typing import Any, Iterable, Optional
 
 from .config import settings
 from .db import load_state, save_state
 
 # Audit-log retention: the log lives inside the single JSON blob, so an
-# unbounded log grows every persisted row. Cap at 500 entries (newest kept).
-AUDIT_LOG_MAX_ENTRIES = 500
+# unbounded log grows every persisted row. Cap at 5000 entries (newest
+# kept) — raised from 500 for PRD FR-ADM-06 (admin actions must be
+# retained, not silently dropped after a few hundred entries).
+AUDIT_LOG_MAX_ENTRIES = 5000
+
+
+def utc_now_iso() -> str:
+    """Current UTC time as an ISO-8601 string (PRD §8: timestamps stored UTC)."""
+    return datetime.now(UTC).isoformat()
+
+
+def history_entry(text: str, by: str | None = None) -> dict[str, Any]:
+    """One timestamped history/timeline entry: ``{text, at, by?}``.
+
+    Replaces the old plain-string entries (and the hardcoded ``"Just
+    now"`` reviewer timestamps) — FR-PROG-05 / FR-TKT-02/08.
+    """
+    entry: dict[str, Any] = {"text": text, "at": utc_now_iso()}
+    if by:
+        entry["by"] = by
+    return entry
+
+
+def normalize_history_entry(entry: Any) -> dict[str, Any]:
+    """Normalise one history/timeline entry to object form.
+
+    Legacy plain-string entries (written before timestamped history
+    existed) become ``{text, at: null}`` — never crash on read.
+    """
+    if isinstance(entry, str):
+        return {"text": entry, "at": None}
+    if isinstance(entry, dict):
+        out: dict[str, Any] = {"text": str(entry.get("text", "")), "at": entry.get("at")}
+        if entry.get("by") is not None:
+            out["by"] = entry["by"]
+        return out
+    return {"text": str(entry), "at": None}
+
+
+def normalize_history(entries: Any) -> list[dict[str, Any]]:
+    """Normalise a history/timeline list to timestamped objects."""
+    if not isinstance(entries, list):
+        return []
+    return [normalize_history_entry(e) for e in entries]
+
+
+def _parse_iso(value: Any) -> datetime | None:
+    """Parse an ISO-8601 timestamp (with or without ``Z``); None if unparseable."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip())
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = datetime.combine(parsed.date(), parsed.time(), tzinfo=UTC)
+    return parsed
+
+
+def public_task(task: dict[str, Any]) -> dict[str, Any]:
+    """Copy of a task safe to return from a getter: history normalised."""
+    return {**task, "history": normalize_history(task.get("history", []))}
+
+
+def public_ticket(ticket: dict[str, Any]) -> dict[str, Any]:
+    """Copy of a ticket safe to return from a getter: timeline normalised."""
+    return {**ticket, "timeline": normalize_history(ticket.get("timeline", []))}
+
+
+# -- at-risk flagging (PRD §11.3, FR-PROG-07) ---------------------------------
+# At-risk is COMPUTED on read, never stored: the old code only ever
+# counted a stored team status string ("At risk") that nothing ever set.
+# Thresholds come from config (settings.at_risk_no_update_days /
+# settings.at_risk_submission_deadline_days, both default 7) and are read
+# with getattr so this works before the config worker lands them.
+
+_AT_RISK_OPEN_TICKET_STATUSES = ("Open", "In progress", "Escalated")
+_AT_RISK_HIGH_PRIORITIES = ("high", "critical")
+
+
+def compute_at_risk(team: dict[str, Any], store: DataStore) -> tuple[bool, list[str]]:
+    """Evaluate the five PRD §11.3 at-risk conditions for one team.
+
+    Returns ``(is_at_risk, reasons)``. ``reasons`` is a list of short
+    human-readable strings (one per triggered condition, with detail).
+    """
+    team_id = team["id"]
+    reasons: list[str] = []
+    now = datetime.now(UTC)
+    no_update_days = int(getattr(settings, "at_risk_no_update_days", 7) or 7)
+    submission_days = int(getattr(settings, "at_risk_submission_deadline_days", 7) or 7)
+
+    team_tasks = [t for t in store.tasks if t.get("teamId") == team_id]
+    team_tickets = [t for t in store.tickets if t.get("teamId") == team_id]
+
+    # (a) Any overdue task: due date before today, not Completed.
+    today = date.today()
+    overdue = []
+    for task in team_tasks:
+        due_raw = str(task.get("due") or "").strip()
+        try:
+            due = date.fromisoformat(due_raw)
+        except ValueError:
+            continue
+        if due < today and task.get("status") != "Completed":
+            overdue.append(task["id"])
+    if overdue:
+        reasons.append(f"Overdue task(s): {', '.join(overdue)}")
+
+    # (b) No progress update within the threshold. The latest
+    # timestamped task-history entry is the last update; a team with
+    # tasks but no timestamped update on record counts as stale.
+    # Teams with no tasks at all are skipped.
+    if team_tasks:
+        latest: datetime | None = None
+        for task in team_tasks:
+            for entry in normalize_history(task.get("history", [])):
+                at = _parse_iso(entry.get("at"))
+                if at is not None and (latest is None or at > latest):
+                    latest = at
+        if latest is None:
+            reasons.append("No timestamped progress update recorded")
+        elif (now - latest).days >= no_update_days:
+            reasons.append(
+                f"No progress update in {(now - latest).days} days "
+                f"(last {latest.date().isoformat()}, threshold {no_update_days}d)"
+            )
+
+    # (c) Unresolved High/Critical-priority ticket.
+    high_open = [
+        t["id"]
+        for t in team_tickets
+        if str(t.get("priority", "")).strip().lower() in _AT_RISK_HIGH_PRIORITIES
+        and t.get("status") in _AT_RISK_OPEN_TICKET_STATUSES
+    ]
+    if high_open:
+        reasons.append(f"Unresolved high-priority ticket(s): {', '.join(high_open)}")
+
+    # (d) A task in "Pending review" older than the threshold. Age is
+    # the task's latest timestamped history entry (the update that put
+    # it into review); no timestamp means the wait cannot be shown to
+    # be recent, so it counts as stale.
+    stale_review = []
+    for task in team_tasks:
+        if task.get("status") != "Pending review":
+            continue
+        latest = None
+        for entry in normalize_history(task.get("history", [])):
+            at = _parse_iso(entry.get("at"))
+            if at is not None and (latest is None or at > latest):
+                latest = at
+        if latest is None or (now - latest).days >= no_update_days:
+            stale_review.append(task["id"])
+    if stale_review:
+        reasons.append(f"Task(s) awaiting review for over {no_update_days}d: {', '.join(stale_review)}")
+
+    # (e) Incomplete submission (Missing / Changes requested) with no
+    # submission update within the threshold. The submission dict may
+    # carry "updatedAt"/"submittedAt" (added by the submissions work);
+    # with no timestamp on record the submission counts as stale.
+    submission = team.get("submission") or {}
+    sub_status = str(submission.get("status") or "")
+    if sub_status in ("Missing", "Changes requested"):
+        updated = _parse_iso(submission.get("updatedAt")) or _parse_iso(submission.get("submittedAt"))
+        if updated is None:
+            reasons.append(f"Submission '{sub_status}' with no recorded update")
+        elif (now - updated).days >= submission_days:
+            reasons.append(
+                f"Submission '{sub_status}' not updated in {(now - updated).days}d "
+                f"(threshold {submission_days}d)"
+            )
+
+    return (len(reasons) > 0, reasons)
+
+
+def annotate_at_risk(team: dict[str, Any]) -> dict[str, Any]:
+    """Copy of a team dict with computed ``atRisk`` / ``atRiskReasons``.
+
+    Uses the module-global store; the computed fields are attached on
+    read only and are never persisted back into the stored team dict.
+    """
+    is_risk, reasons = compute_at_risk(team, store)
+    return {**team, "atRisk": is_risk, "atRiskReasons": reasons}
 
 
 def _seed_hash(password: str) -> str:
@@ -276,7 +457,24 @@ class DataStore:
     def get_ticket(self, ticket_id: str) -> Optional[dict[str, Any]]:
         return next((t for t in self.tickets if t["id"] == ticket_id), None)
 
-    def log_audit(self, actor: str, action: str, entity: str, summary: str) -> None:
+    def log_audit(
+        self,
+        actor: str,
+        action: str,
+        entity: str,
+        summary: str,
+        dept: str | None = None,
+    ) -> None:
+        """Append an audit entry (newest first), capped at AUDIT_LOG_MAX_ENTRIES.
+
+        ``dept`` records the actor's department when known (FR-ADM-06);
+        when omitted it is looked up from the actor's user row, and stays
+        ``None`` when the actor has no department on record.
+        """
+        if dept is None:
+            user = self.find_user_by_name(actor)
+            if user is not None and user.get("dept"):
+                dept = user["dept"]
         self.audit_logs.insert(
             0,
             {
@@ -285,6 +483,7 @@ class DataStore:
                 "action": action,
                 "entity": entity,
                 "summary": summary,
+                "dept": dept,
             },
         )
         # Cap the log: newest entries are at index 0, so drop the oldest
@@ -423,15 +622,50 @@ class DataStore:
         return tasks
 
     def recompute_team_progress(self, team_id: str) -> Optional[int]:
-        """Set a team's progress to the mean of its tasks' progress."""
+        """Set a team's progress from APPROVED milestone weights (FR-PROG-08, §8.3).
+
+        ``progress = round(100 * sum(weights of approved milestones)
+        / sum(all milestone weights))``, using the weights in
+        ``store.milestones`` and the per-team review state in
+        ``team["milestoneReviews"]`` (``{milestoneId: {status, by, at,
+        comment}}``). A milestone counts only when its review status is
+        ``"approved"``.
+
+        Migration choice: tasks carry an optional ``milestoneId`` but
+        task-level progress does NOT feed team progress any more — the
+        old mean-of-task-progress calculation directly violated PRD §8.3
+        ("no arbitrary manual %"). Tasks without a ``milestoneId`` (all
+        pre-existing tasks) keep their per-task ``progress`` field for
+        display, but contribute nothing to the team figure; a team with
+        no approved milestones is 0% until a milestone is approved.
+        """
         team = self.get_team(team_id)
         if team is None:
             return None
-        team_tasks = [t for t in self.tasks if t.get("teamId") == team_id]
-        if not team_tasks:
+        total_weight = sum(int(m.get("weight") or 0) for m in self.milestones)
+        if total_weight <= 0:
             return team.get("progress")
-        team["progress"] = round(sum(int(t.get("progress") or 0) for t in team_tasks) / len(team_tasks))
+        reviews = team.get("milestoneReviews") or {}
+        approved_weight = sum(
+            int(m.get("weight") or 0)
+            for m in self.milestones
+            if (reviews.get(m["id"]) or {}).get("status") == "approved"
+        )
+        team["progress"] = round(100 * approved_weight / total_weight)
         return team["progress"]
+
+    def recompute_mentor_assigned_teams(self, mentor_id: str) -> int | None:
+        """Refresh a mentor's stored ``assignedTeams`` count from the teams table.
+
+        The stored count used to go stale (it was only ever set by the
+        CSV import); recompute it whenever a team's mentor changes.
+        Returns the count, or ``None`` if no such mentor exists.
+        """
+        mentor = next((m for m in self.mentors if m["id"] == mentor_id), None)
+        if mentor is None:
+            return None
+        mentor["assignedTeams"] = len([t for t in self.teams if t.get("mentorId") == mentor_id])
+        return mentor["assignedTeams"]
 
     def recompute_mentor_open_tickets(self, mentor_ref: str) -> Optional[int]:
         """Refresh a mentor's ``openTickets`` count (best effort).
