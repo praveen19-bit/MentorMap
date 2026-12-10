@@ -53,7 +53,64 @@ export async function api(path, opts = {}) {
   return out.data;
 }
 
-export async function downloadFile(path, fallbackName) {
+export async function uploadWithProgress(path, formData, onProgress) {
+  const sendXhr = () =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/v1' + path, true);
+      xhr.withCredentials = true;
+      if (authTokens.token) {
+        xhr.setRequestHeader('Authorization', 'Bearer ' + authTokens.token);
+      }
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total > 0) {
+          onProgress?.(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+        }
+      };
+      xhr.onload = () => {
+        let data = {};
+        try {
+          data = JSON.parse(xhr.responseText || '{}');
+        } catch {}
+        resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, data });
+      };
+      xhr.onerror = () => reject(new Error('Network error during upload'));
+      xhr.send(formData);
+    });
+
+  let out = await sendXhr();
+  if (out.status === 401) {
+    let refreshed = null;
+    try {
+      const rr = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: authTokens.refreshToken || undefined }),
+      });
+      refreshed = { res: rr, data: await rr.json().catch(() => ({})) };
+    } catch {
+      refreshed = null;
+    }
+    if (refreshed && refreshed.res.ok && refreshed.data.access_token) {
+      authTokens.token = refreshed.data.access_token;
+      if (refreshed.data.refresh_token) authTokens.refreshToken = refreshed.data.refresh_token;
+      out = await sendXhr();
+    } else {
+      authTokens = { token: null, refreshToken: null };
+      onSessionExpired?.();
+      throw new Error('Session expired — please sign in again');
+    }
+  }
+  if (!out.ok) {
+    throw new Error(out.data.detail || `Upload failed (${out.status})`);
+  }
+  onProgress?.(100);
+  return out.data;
+}
+
+export async function downloadFile(path, fallbackName, onProgress) {
+  onProgress?.(12);
   const headers = {};
   if (authTokens.token) headers.Authorization = 'Bearer ' + authTokens.token;
   const res = await fetch('/api/v1' + path, { credentials: 'include', headers });
@@ -65,7 +122,31 @@ export async function downloadFile(path, fallbackName) {
     } catch {}
     throw new Error(msg);
   }
-  const blob = await res.blob();
+  const total = Number(res.headers.get('Content-Length') || 0);
+  let blob;
+  if (res.body?.getReader) {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        received += value.length;
+        if (total > 0) {
+          onProgress?.(Math.min(96, Math.max(18, Math.round((received / total) * 100))));
+        } else {
+          onProgress?.((p) => Math.min(92, (typeof p === 'number' ? p : 18) + 22));
+        }
+      }
+    }
+    blob = new Blob(chunks);
+  } else {
+    onProgress?.(72);
+    blob = await res.blob();
+  }
+  onProgress?.(100);
   const cd = res.headers.get('Content-Disposition') || '';
   const m = /filename="?([^";]+)"?/.exec(cd);
   const name = m ? m[1] : fallbackName;

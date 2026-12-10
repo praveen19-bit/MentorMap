@@ -144,6 +144,24 @@ button, a, input, select, textarea {
   animation: barGrow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes shimmerSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background: var(--track);
+}
+.skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--glass-hi) 50%, transparent 100%);
+  animation: shimmerSweep 1.35s linear infinite;
+}
+
 @layer components {
   /* Frosted Solvik glass card */
   .glass-card {

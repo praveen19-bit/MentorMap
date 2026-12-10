@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { Moon, Sun } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { api } from '../lib/api.js';
 import { Button, Card, Input, PasswordInput } from '../components/ui.jsx';
+import { ErrorShake, LandingAppShowcase, OdometerNumber } from '../components/MotionPrimitives.jsx';
 
 export function LandingAndAuth() {
   const { authMode, setAuthMode, user, theme, setTheme, signIn, say } = useApp();
@@ -12,13 +14,19 @@ export function LandingAndAuth() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [loginShake, setLoginShake] = useState(0);
 
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotMsg, setForgotMsg] = useState('');
   const [forgotErr, setForgotErr] = useState('');
+  const [forgotShake, setForgotShake] = useState(0);
 
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
+  const [firstErr, setFirstErr] = useState('');
+  const [firstShake, setFirstShake] = useState(0);
+  const [firstSaved, setFirstSaved] = useState(false);
 
   useEffect(() => {
     api('/public/stats')
@@ -56,7 +64,11 @@ export function LandingAndAuth() {
 
         <main className="flex-1 py-10 md:py-16 flex flex-col gap-10">
           <section className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-8 items-center">
-            <div>
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            >
               <h1 className="text-3xl sm:text-5xl font-semibold leading-[1.06] tracking-tight">
                 From first wireframe to a working app, in one portal.
               </h1>
@@ -65,31 +77,18 @@ export function LandingAndAuth() {
               </p>
               {stats && (
                 <p className="text-xs text-[var(--mut)] mb-6 tabular-nums">
-                  {Number(stats.total_students).toLocaleString()} students · {Number(stats.total_teams).toLocaleString()} teams ·{' '}
-                  {Number(stats.total_mentors).toLocaleString()} mentors · {Number(stats.total_departments).toLocaleString()} departments
+                  <OdometerNumber value={stats.total_students} /> students ·{' '}
+                  <OdometerNumber value={stats.total_teams} /> teams ·{' '}
+                  <OdometerNumber value={stats.total_mentors} /> mentors ·{' '}
+                  <OdometerNumber value={stats.total_departments} /> departments
                 </p>
               )}
               <Button size="lg" onClick={() => setAuthMode('login')}>
                 Sign in to portal
               </Button>
-            </div>
+            </motion.div>
 
-            <Card className="p-6">
-              <h2 className="text-lg font-semibold mb-4">Four-stage milestone workflow</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[
-                  ['1. Problem & Wireframes', '15% weight'],
-                  ['2. Core UI & Navigation', '25% weight'],
-                  ['3. Backend & APIs', '30% weight'],
-                  ['4. Testing, APK & Demo', '30% weight'],
-                ].map(([title, sub]) => (
-                  <div key={title} className="p-3.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)]">
-                    <div className="font-semibold text-sm">{title}</div>
-                    <div className="text-xs text-[var(--mut)] mt-0.5">{sub}</div>
-                  </div>
-                ))}
-              </div>
-            </Card>
+            <LandingAppShowcase />
           </section>
 
           <section aria-label="Portal roles" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -98,11 +97,18 @@ export function LandingAndAuth() {
               ['Mentors', 'Review progress and unblock your assigned teams.'],
               ['Department heads', 'Monitor every team and escalation in your department.'],
               ['Admins', 'Manage rosters, teams, content, and portal reports.'],
-            ].map(([title, desc]) => (
-              <Card key={title}>
-                <h3 className="text-base font-semibold">{title}</h3>
-                <p className="text-sm text-[var(--mut)] mt-1">{desc}</p>
-              </Card>
+            ].map(([title, desc], idx) => (
+              <motion.div
+                key={title}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.28, delay: 0.06 * idx, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <Card className="h-full">
+                  <h3 className="text-base font-semibold">{title}</h3>
+                  <p className="text-sm text-[var(--mut)] mt-1">{desc}</p>
+                </Card>
+              </motion.div>
             ))}
           </section>
         </main>
@@ -136,38 +142,44 @@ export function LandingAndAuth() {
               </Button>
             </div>
           ) : (
-            <form
-              className="flex flex-col gap-3.5"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setForgotErr('');
-                try {
-                  const res = await api('/auth/forgot-password', {
-                    method: 'POST',
-                    body: JSON.stringify({ email: forgotEmail }),
-                  });
-                  setForgotMsg(res.message || 'Request recorded.');
-                } catch (err) {
-                  setForgotErr(err.message);
-                }
-              }}
-            >
-              <p className="text-xs text-[var(--mut)]">
-                Enter your registered email or Student ID / roll number. Your request will be logged for administrators.
-              </p>
-              {forgotErr && <div className="text-xs font-semibold text-[var(--danger)]">{forgotErr}</div>}
-              <Input
-                label="Email or Student ID"
-                value={forgotEmail}
-                onChange={(e) => setForgotEmail(e.target.value)}
-                required
-                placeholder="you@college.edu or 2426K0207"
-              />
-              <Button type="submit">Request password reset</Button>
-              <Button type="button" variant="secondary" onClick={() => setAuthMode('login')}>
-                Back to sign in
-              </Button>
-            </form>
+            <ErrorShake shakeKey={forgotShake}>
+              <form
+                className="flex flex-col gap-3.5"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setForgotErr('');
+                  try {
+                    const res = await api('/auth/forgot-password', {
+                      method: 'POST',
+                      body: JSON.stringify({ email: forgotEmail }),
+                    });
+                    setForgotMsg(res.message || 'Request recorded.');
+                  } catch (err) {
+                    setForgotErr(err.message || 'Could not process request');
+                    setForgotShake((s) => s + 1);
+                  }
+                }}
+              >
+                <p className="text-xs text-[var(--mut)]">
+                  Enter your registered email or Student ID / roll number. Your request will be logged for administrators.
+                </p>
+                <Input
+                  label="Email or Student ID"
+                  value={forgotEmail}
+                  onChange={(e) => {
+                    setForgotEmail(e.target.value);
+                    if (forgotErr) setForgotErr('');
+                  }}
+                  error={forgotErr}
+                  required
+                  placeholder="you@college.edu or 2426K0207"
+                />
+                <Button type="submit">Request password reset</Button>
+                <Button type="button" variant="secondary" onClick={() => setAuthMode('login')}>
+                  Back to sign in
+                </Button>
+              </form>
+            </ErrorShake>
           )}
         </Card>
       </div>
@@ -185,27 +197,41 @@ export function LandingAndAuth() {
           <p className="text-sm text-[var(--mut)] mt-1 mb-4">
             Welcome, {user?.name}. Replace your temporary password to continue.
           </p>
-          <form
-            className="flex flex-col gap-3.5"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (p1.length < 8) return say('Min 8 characters required', 'error');
-              if (p1 !== p2) return say('Passwords do not match', 'error');
-              try {
-                await api('/auth/change-password', {
-                  method: 'POST',
-                  body: JSON.stringify({ new_password: p1 }),
-                });
-                await signIn(user?.email, p1);
-              } catch (err) {
-                say(err.message || 'Could not update password', 'error');
-              }
-            }}
-          >
-            <PasswordInput label="New password" value={p1} onChange={(e) => setP1(e.target.value)} required minLength={8} />
-            <PasswordInput label="Confirm password" value={p2} onChange={(e) => setP2(e.target.value)} required minLength={8} />
-            <Button type="submit">Save & continue</Button>
-          </form>
+          <ErrorShake shakeKey={firstShake}>
+            <form
+              className="flex flex-col gap-3.5"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setFirstErr('');
+                if (p1.length < 8) {
+                  setFirstErr('Min 8 characters required');
+                  setFirstShake((s) => s + 1);
+                  return say('Min 8 characters required', 'error');
+                }
+                if (p1 !== p2) {
+                  setFirstErr('Passwords do not match');
+                  setFirstShake((s) => s + 1);
+                  return say('Passwords do not match', 'error');
+                }
+                try {
+                  await api('/auth/change-password', {
+                    method: 'POST',
+                    body: JSON.stringify({ new_password: p1 }),
+                  });
+                  setFirstSaved(true);
+                  await signIn(user?.email, p1);
+                } catch (err) {
+                  setFirstErr(err.message || 'Could not update password');
+                  setFirstShake((s) => s + 1);
+                  say(err.message || 'Could not update password', 'error');
+                }
+              }}
+            >
+              <PasswordInput label="New password" value={p1} onChange={(e) => { setP1(e.target.value); setFirstErr(''); }} required minLength={8} />
+              <PasswordInput label="Confirm password" value={p2} onChange={(e) => { setP2(e.target.value); setFirstErr(''); }} error={firstErr} required minLength={8} />
+              <Button type="submit" success={firstSaved} successLabel="Password saved!">Save & continue</Button>
+            </form>
+          </ErrorShake>
         </Card>
       </div>
     );
@@ -269,47 +295,60 @@ export function LandingAndAuth() {
             </details>
           )}
 
-          <form
-            className="flex flex-col gap-3.5 mt-4"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setSubmitting(true);
-              try {
-                await signIn(email, password);
-              } catch (err) {
-                say(err.message || 'Invalid credentials', 'error');
-              } finally {
-                setSubmitting(false);
-              }
-            }}
-          >
-            <Input
-              label="Email or Student ID"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="2426K0207 or you@college.edu"
-              required
-            />
-            <PasswordInput
-              label="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Your password"
-              required
-            />
-            <div className="flex justify-between items-center">
-              <button
-                type="button"
-                onClick={() => setAuthMode('forgot')}
-                className="text-xs text-[var(--mut)] hover:text-[var(--ink)] underline cursor-pointer"
-              >
-                Forgot password?
-              </button>
-            </div>
-            <Button type="submit" loading={submitting} className="w-full">
-              {submitting ? 'Signing in…' : 'Sign in'}
-            </Button>
-          </form>
+          <ErrorShake shakeKey={loginShake}>
+            <form
+              className="flex flex-col gap-3.5 mt-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSubmitting(true);
+                setLoginError('');
+                try {
+                  await signIn(email, password);
+                } catch (err) {
+                  const msg = err.message || 'Invalid credentials';
+                  setLoginError(msg);
+                  setLoginShake((s) => s + 1);
+                  say(msg, 'error');
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              <Input
+                label="Email or Student ID"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (loginError) setLoginError('');
+                }}
+                placeholder="2426K0207 or you@college.edu"
+                required
+              />
+              <PasswordInput
+                label="Password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (loginError) setLoginError('');
+                }}
+                error={loginError}
+                placeholder="Your password"
+                required
+              />
+              <div className="flex justify-between items-center">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('forgot')}
+                  className="text-xs text-[var(--mut)] hover:text-[var(--ink)] underline cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <Button type="submit" loading={submitting} className="w-full">
+                {submitting ? 'Signing in…' : 'Sign in'}
+              </Button>
+            </form>
+          </ErrorShake>
         </Card>
       </div>
     </div>

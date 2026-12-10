@@ -58,6 +58,25 @@ export function AppProvider({ children }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [exportIncludePhone, setExportIncludePhone] = useState(false);
+  const [pinnedResources, setPinnedResources] = useState(() => {
+    try {
+      const raw = localStorage.getItem('mdcp-pinned-resources');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const togglePinResource = useCallback((id) => {
+    setPinnedResources((prev) => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter((x) => x !== id) : [...prev, id];
+      try {
+        localStorage.setItem('mdcp-pinned-resources', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
 
   const applyTheme = useCallback((t) => {
     setThemeState(t);
@@ -84,18 +103,27 @@ export function AppProvider({ children }) {
     return () => mq.removeEventListener?.('change', onChange);
   }, [theme, applyTheme]);
 
-  const say = useCallback((message, kind) => {
+  const say = useCallback((message, kind = undefined, opts = undefined) => {
     const isErr =
       kind === 'error' ||
-      /\b(not authorized|do not have access|failed|error|invalid|unable|missing|blocked|required|not found|cannot|expired)\b/i.test(
-        String(message || ''),
-      );
-    setToast({ id: Date.now(), message: String(message || ''), isError: isErr });
+      (!opts?.onUndo &&
+        /\b(not authorized|do not have access|failed|error|invalid|unable|missing|blocked|required|not found|cannot|expired)\b/i.test(
+          String(message || ''),
+        ));
+    setToast({
+      id: Date.now(),
+      message: String(message || ''),
+      isError: isErr,
+      onUndo: opts?.onUndo || null,
+      durationMs: opts?.durationMs || 4500,
+    });
   }, []);
+
+  const dismissToast = useCallback(() => setToast(null), []);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4200);
+    const timer = setTimeout(() => setToast(null), toast.durationMs || 4200);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -164,7 +192,7 @@ export function AppProvider({ children }) {
   );
 
   const exportCsv = useCallback(
-    async (kind, filters = {}) => {
+    async (kind, filters = {}, onProgress = undefined) => {
       const params = new URLSearchParams();
       if (exportIncludePhone) params.set('include_phone', 'true');
       let path;
@@ -183,10 +211,11 @@ export function AppProvider({ children }) {
       }
       const qs = params.toString();
       try {
-        const name = await downloadFile(path + (qs ? '?' + qs : ''), `mdcp-${kind}.csv`);
+        const name = await downloadFile(path + (qs ? '?' + qs : ''), `mdcp-${kind}.csv`, onProgress);
         say(`Exported ${name}`);
       } catch (err) {
         say(err.message || 'Export failed', 'error');
+        throw err;
       }
     },
     [exportIncludePhone, say],
@@ -227,6 +256,9 @@ export function AppProvider({ children }) {
         signOut,
         toast,
         say,
+        dismissToast,
+        pinnedResources,
+        togglePinResource,
         searchOpen,
         setSearchOpen,
         activityOpen,

@@ -104,7 +104,7 @@ function RouteView() {
 }
 
 function RootContent() {
-  const { authMode, user, toast } = useApp();
+  const { authMode, user, toast, dismissToast } = useApp();
   const isApp = authMode === 'app' && !!user;
   return (
     <>
@@ -121,7 +121,7 @@ function RootContent() {
       ) : (
         <LandingAndAuth />
       )}
-      <Toast toast={toast} />
+      <Toast toast={toast} onDismiss={dismissToast} />
     </>
   );
 }

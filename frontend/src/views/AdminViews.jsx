@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   BarChart3,
   Bell,
@@ -10,7 +11,6 @@ import {
   Search,
   Settings,
   Shield,
-  Trash2,
   TrendingUp,
   Upload,
   User,
@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { api, downloadFile } from '../lib/api.js';
-import { atRiskReasons, cn, fmtDate, isAtRisk, sortProblems } from '../lib/utils.js';
+import { atRiskReasons, cn, fmtDate, fmtHist, isAtRisk, sortProblems } from '../lib/utils.js';
 import {
   Avatar,
   Button,
@@ -30,11 +30,24 @@ import {
   Input,
   Modal,
   PageHeader,
+  ProgressRing,
   SelectField,
   StatCard,
   StatusPill,
   Textarea,
 } from '../components/ui.jsx';
+import {
+  CopyLinkPill,
+  DownloadProgressButton,
+  LikeButton,
+  MessageComposer,
+  OdometerNumber,
+  SegmentedTabs,
+  SkeletonCard,
+  SkeletonTableRows,
+  ToggleSwitch,
+  TrashDeleteButton,
+} from '../components/MotionPrimitives.jsx';
 import { MilestoneReviewBlock } from './MentorAndHodViews.jsx';
 import { ResourcesView } from './StudentViews.jsx';
 
@@ -76,8 +89,8 @@ export function AdminOverview() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4">
-            <Card className="h-64 flex items-center justify-center text-sm text-[var(--mut)]">Loading overview…</Card>
-            <Card className="h-64 flex items-center justify-center text-sm text-[var(--mut)]">Loading teams…</Card>
+            <SkeletonCard lines={4} />
+            <SkeletonCard lines={3} />
           </div>
         )}
       </>
@@ -146,9 +159,9 @@ export function AdminOverview() {
           </>
         }
         actions={
-          <Button onClick={() => exportCsv('teams')}>
+          <DownloadProgressButton onDownload={(onP) => exportCsv('teams', {}, onP)}>
             <Download className="w-4 h-4" /> Export CSV
-          </Button>
+          </DownloadProgressButton>
         }
       />
 
@@ -160,21 +173,12 @@ export function AdminOverview() {
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h2 className="text-base font-medium">Team Progress</h2>
               <div className="flex items-center gap-2">
-                <div className="flex p-1 rounded-full bg-[var(--track)]">
-                  {[6, 8, 12].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setChartCount(n)}
-                      className={cn(
-                        'px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition',
-                        chartCount === n ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs' : 'text-[var(--mut)]',
-                      )}
-                    >
-                      {n}T
-                    </button>
-                  ))}
-                </div>
+                <SegmentedTabs
+                  layoutGroupId="overviewChartCount"
+                  value={String(chartCount)}
+                  onChange={(n) => setChartCount(Number(n))}
+                  options={[6, 8, 12].map((n) => ({ v: String(n), t: `${n}T` }))}
+                />
                 <button
                   type="button"
                   onClick={() => go('adm_monitoring')}
@@ -187,7 +191,8 @@ export function AdminOverview() {
             </div>
 
             <div className="text-3xl md:text-4xl font-medium tabular-nums leading-none">
-              {avgProg}% <small className="text-xs text-[var(--mut)] font-normal ml-1">average progress across {ov.total_teams} teams</small>
+              <OdometerNumber value={avgProg} suffix="%" />{' '}
+              <small className="text-xs text-[var(--mut)] font-normal ml-1">average progress across {ov.total_teams} teams</small>
             </div>
 
             {pts.length > 0 && (
@@ -207,8 +212,24 @@ export function AdminOverview() {
                     </g>
                   );
                 })}
-                <path d={`${curvePath} L${pts[pts.length - 1][0]} ${H - padB} L${pts[0][0]} ${H - padB} Z`} fill="url(#mdcpChartGrad)" />
-                <path d={curvePath} fill="none" stroke="#F47F5E" strokeWidth="3" strokeLinecap="round" />
+                <motion.path
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.6 }}
+                  d={`${curvePath} L${pts[pts.length - 1][0]} ${H - padB} L${pts[0][0]} ${H - padB} Z`}
+                  fill="url(#mdcpChartGrad)"
+                />
+                <motion.path
+                  key={`curve-${chartCount}`}
+                  initial={{ pathLength: 0 }}
+                  animate={{ pathLength: 1 }}
+                  transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                  d={curvePath}
+                  fill="none"
+                  stroke="#F47F5E"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
                 {chartTeams.map((t, i) => (
                   <text key={t.id} x={pts[i][0]} y={H - 6} fontSize="11" textAnchor="middle" fill="currentColor" opacity="0.7">
                     {t.id}
@@ -224,17 +245,7 @@ export function AdminOverview() {
               <div className="w-full flex items-center justify-between">
                 <h2 className="text-base font-medium">Portal health</h2>
               </div>
-              <div
-                className="w-[152px] h-[152px] rounded-full grid place-items-center"
-                style={{ background: `conic-gradient(var(--lime-deep) ${Math.max(avgProg, subRate)}%, var(--track) 0)` }}
-              >
-                <div className="w-[122px] h-[122px] rounded-full bg-[var(--qb)] grid place-items-center">
-                  <div>
-                    <b className="text-3xl font-medium tabular-nums block leading-none">{avgProg}%</b>
-                    <span className="text-xs text-[var(--mut)]">avg progress</span>
-                  </div>
-                </div>
-              </div>
+              <ProgressRing percent={Math.max(avgProg, subRate)} size={152} />
               <div className="w-full flex justify-around text-xs">
                 <div><span className="text-[var(--mut)] block">Teams</span><b className="text-sm tabular-nums">{ov.total_teams}</b></div>
                 <div><span className="text-[var(--mut)] block">At risk</span><b className="text-sm tabular-nums">{atRiskCount}</b></div>
@@ -489,9 +500,9 @@ export function AdminStudents() {
             <Button variant="secondary" onClick={() => { setImportPreview(null); setImportOpen(true); }}>
               <Upload className="w-4 h-4" /> Import CSV
             </Button>
-            <Button variant="secondary" onClick={() => exportCsv('students', { q, dept, year })}>
+            <DownloadProgressButton variant="secondary" onDownload={(onP) => exportCsv('students', { q, dept, year }, onP)}>
               <Download className="w-4 h-4" /> Export
-            </Button>
+            </DownloadProgressButton>
             <Button onClick={() => { setEditStudent(null); setAddOpen(true); }}>
               <Plus className="w-4 h-4" /> Add student
             </Button>
@@ -512,10 +523,12 @@ export function AdminStudents() {
         </div>
         <FilterMenu label="Dept" value={dept} options={depts} onSelect={(v) => { setDept(v); setPage(1); }} />
         <FilterMenu label="Year" value={year} options={years} onSelect={(v) => { setYear(v); setPage(1); }} />
-        <label className="flex items-center gap-2 text-xs text-[var(--mut)] px-2">
-          <input type="checkbox" checked={exportIncludePhone} onChange={(e) => setExportIncludePhone(e.target.checked)} />
-          Include phone in CSV
-        </label>
+        <ToggleSwitch
+          checked={exportIncludePhone}
+          onCheckedChange={setExportIncludePhone}
+          label="Include phone"
+          className="py-1.5 px-3"
+        />
       </div>
 
       <Card>
@@ -531,10 +544,12 @@ export function AdminStudents() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {data.items.length === 0 ? (
+              {loading && data.items.length === 0 ? (
+                <SkeletonTableRows rows={6} cols={5} />
+              ) : data.items.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-xs text-[var(--mut)]">
-                    {loading ? 'Loading students…' : 'No students match.'}
+                    No students match.
                   </td>
                 </tr>
               ) : (
@@ -771,10 +786,12 @@ export function AdminUsers() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {data.items.length === 0 ? (
+              {loading && data.items.length === 0 ? (
+                <SkeletonTableRows rows={6} cols={6} />
+              ) : data.items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-xs text-[var(--mut)]">
-                    {loading ? 'Loading users…' : 'No users match.'}
+                    No users match.
                   </td>
                 </tr>
               ) : (
@@ -897,9 +914,9 @@ export function AdminMentorsDepts() {
           </>
         }
         actions={
-          <Button variant="secondary" onClick={() => exportCsv('mentors')}>
+          <DownloadProgressButton variant="secondary" onDownload={(onP) => exportCsv('mentors', {}, onP)}>
             <Download className="w-4 h-4" /> Export mentors
-          </Button>
+          </DownloadProgressButton>
         }
       />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
@@ -1204,9 +1221,12 @@ export function AdminProblems() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {sorted.map((p) => (
             <Card key={p.id} className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <b className="text-sm">{p.id} · {p.title}</b>
-                <Button size="sm" variant="secondary" onClick={() => openModal(p)}>Edit</Button>
+                <div className="flex items-center gap-1.5">
+                  <CopyLinkPill value={p.id} label={p.id} compact />
+                  <Button size="sm" variant="secondary" onClick={() => openModal(p)}>Edit</Button>
+                </div>
               </div>
               <p className="text-xs text-[var(--mut)]">{p.problem}</p>
               <div className="text-xs">Target: {p.target}</div>
@@ -1247,6 +1267,7 @@ export function AdminProblems() {
 export function AdminMonitoring() {
   const { workspace, setWorkspace, say } = useApp();
   const [teamId, setTeamId] = useState(workspace.teams.find(isAtRisk)?.id || workspace.teams[0]?.id || '');
+  const [weightsSaved, setWeightsSaved] = useState(false);
   const selTeam = workspace.teams.find((t) => t.id === teamId) || workspace.teams[0];
   const weightSum = workspace.milestones.reduce((a, b) => a + Number(b.weight || 0), 0);
 
@@ -1288,9 +1309,13 @@ export function AdminMonitoring() {
           </div>
           <Button
             size="sm"
+            success={weightsSaved}
+            successLabel="Saved!"
             onClick={async () => {
               try {
                 await api('/milestones', { method: 'PUT', body: JSON.stringify({ milestones: workspace.milestones }) });
+                setWeightsSaved(true);
+                setTimeout(() => setWeightsSaved(false), 1800);
                 say('Weights saved');
               } catch (err) {
                 say(err.message, 'error');
@@ -1325,7 +1350,11 @@ export function AdminTickets() {
       <PageHeader
         title="Ticket Administration"
         stats={<StatCard icon={Inbox} value={workspace.tickets.length} label="All tickets" />}
-        actions={<Button onClick={() => exportCsv('tickets')}><Download className="w-4 h-4" /> Export tickets</Button>}
+        actions={
+          <DownloadProgressButton onDownload={(onP) => exportCsv('tickets', {}, onP)}>
+            <Download className="w-4 h-4" /> Export tickets
+          </DownloadProgressButton>
+        }
       />
       {workspace.tickets.length === 0 ? (
         <Card><EmptyState icon={Inbox} title="No support tickets yet" description="Tickets raised by student teams will appear here." /></Card>
@@ -1338,6 +1367,19 @@ export function AdminTickets() {
                 <StatusPill status={t.status} />
               </div>
               <div className="text-xs text-[var(--mut)]">Team {t.teamId} · Assigned: {t.assignedTo}</div>
+              {t.timeline?.length > 0 && (
+                <div className="border-l-2 border-[var(--border)] pl-3 space-y-1 max-h-24 overflow-y-auto">
+                  {t.timeline.slice(-2).map((h, i) => {
+                    const item = fmtHist(h);
+                    return (
+                      <div key={i} className="text-[11px] text-[var(--mut)]">
+                        {item.by && <b className="text-[var(--ink)]">{item.by} </b>}
+                        {item.text}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="flex items-center gap-2 flex-wrap">
                 <FilterMenu
                   label="Assignee"
@@ -1369,6 +1411,22 @@ export function AdminTickets() {
                   Escalate
                 </Button>
               </div>
+              <MessageComposer
+                placeholder={`Admin note on ${t.id}…`}
+                onSend={async (text) => {
+                  try {
+                    const u = await api(`/tickets/${t.id}/comments`, {
+                      method: 'POST',
+                      body: JSON.stringify({ text }),
+                    });
+                    setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === t.id ? u : x)) }));
+                    say('Note sent');
+                  } catch (err) {
+                    say(err.message, 'error');
+                    throw err;
+                  }
+                }}
+              />
             </Card>
           ))}
         </div>
@@ -1404,16 +1462,19 @@ export function AdminContent() {
               />
             ) : (
               <div className="divide-y divide-[var(--border)]">
-                {workspace.announcements.map((a) => (
-                  <div key={a.id} className="flex items-start gap-3 py-2.5">
-                    <Avatar label="AN" />
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <b className="text-sm">{a.title}</b>
-                        <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--surface-muted)] border border-[var(--border)]">{a.audience}</span>
+                {workspace.announcements.map((a, idx) => (
+                  <div key={a.id} className="flex items-start justify-between gap-3 py-2.5">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <Avatar label="AN" />
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <b className="text-sm">{a.title}</b>
+                          <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--surface-muted)] border border-[var(--border)]">{a.audience}</span>
+                        </div>
+                        <p className="text-xs text-[var(--mut)] mt-0.5">{a.body}</p>
                       </div>
-                      <p className="text-xs text-[var(--mut)] mt-0.5">{a.body}</p>
                     </div>
+                    <LikeButton storageKey={`ann-${a.id}`} initialCount={12 + (idx % 5)} />
                   </div>
                 ))}
               </div>
@@ -1484,6 +1545,30 @@ export function UploadsView() {
     load();
   }, []);
 
+  const deleteUploadWithUndo = (u) => {
+    const snapshot = items;
+    setItems((prev) => prev.filter((x) => x.id !== u.id));
+    let undone = false;
+    const timer = setTimeout(async () => {
+      if (undone) return;
+      try {
+        await api(`/uploads/${u.id}`, { method: 'DELETE' });
+      } catch (err) {
+        setItems(snapshot);
+        say(err.message || 'Delete failed', 'error');
+      }
+    }, 4500);
+
+    say(`Moved "${u.filename || 'file'}" to trash`, 'info', {
+      durationMs: 4500,
+      onUndo: () => {
+        undone = true;
+        clearTimeout(timer);
+        setItems(snapshot);
+      },
+    });
+  };
+
   return (
     <>
       <PageHeader title="File Uploads" stats={<StatCard icon={Folder} value={items.length} label="Uploaded files" />} />
@@ -1499,41 +1584,43 @@ export function UploadsView() {
         <Card className="space-y-3">
           <h2 className="font-semibold text-base">Uploaded files</h2>
           {loading ? (
-            <div className="text-xs text-[var(--mut)] py-4">Loading…</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <SkeletonCard lines={2} />
+              <SkeletonCard lines={2} />
+            </div>
           ) : items.length === 0 ? (
             <EmptyState icon={Upload} title="No uploaded files yet" />
           ) : (
             <div className="divide-y divide-[var(--border)]">
-              {items.map((u) => (
-                <div key={u.id} className="flex items-center justify-between gap-2 py-2.5 flex-wrap">
-                  <div className="min-w-0">
-                    <b className="text-sm block truncate">{u.filename || 'Untitled'}</b>
-                    <span className="text-xs text-[var(--mut)]">
-                      {u.size_bytes ? `${Math.round(u.size_bytes / 1024)} KB · ` : ''}Uploaded by {u.uploaded_by || '—'}
-                    </span>
-                  </div>
-                  <div className="flex gap-2">
-                    <a href={u.url || `/api/v1/uploads/${u.id}`} target="_blank" rel="noopener noreferrer">
-                      <Button size="sm" variant="secondary">Download</Button>
-                    </a>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      onClick={async () => {
-                        try {
-                          await api(`/uploads/${u.id}`, { method: 'DELETE' });
-                          say('Deleted');
-                          load();
-                        } catch (err) {
-                          say(err.message, 'error');
+              {items.map((u) => {
+                const fileUrl = u.url || `${window.location.origin}/api/v1/uploads/${u.id}`;
+                return (
+                  <div key={u.id} className="flex items-center justify-between gap-2 py-2.5 flex-wrap">
+                    <div className="min-w-0">
+                      <b className="text-sm block truncate">{u.filename || 'Untitled'}</b>
+                      <span className="text-xs text-[var(--mut)]">
+                        {u.size_bytes ? `${Math.round(u.size_bytes / 1024)} KB · ` : ''}Uploaded by {u.uploaded_by || '—'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <CopyLinkPill value={fileUrl} label="Copy link" />
+                      <DownloadProgressButton
+                        size="sm"
+                        variant="secondary"
+                        onDownload={(onP) =>
+                          downloadFile(`/uploads/${u.id}`, u.filename || `upload-${u.id}`, onP)
                         }
-                      }}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
+                      >
+                        <Download className="w-3.5 h-3.5" /> Download
+                      </DownloadProgressButton>
+                      <TrashDeleteButton
+                        title="Move to trash"
+                        onClick={() => deleteUploadWithUndo(u)}
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </Card>
@@ -1555,7 +1642,11 @@ export function AdminSubmissions() {
       <PageHeader
         title="Submission Tracking"
         stats={<StatCard icon={Upload} value={workspace.teams.length} label="Teams" />}
-        actions={<Button onClick={() => exportCsv('submissions')}><Download className="w-4 h-4" /> Export submissions</Button>}
+        actions={
+          <DownloadProgressButton onDownload={(onP) => exportCsv('submissions', {}, onP)}>
+            <Download className="w-4 h-4" /> Export submissions
+          </DownloadProgressButton>
+        }
       />
       <Card>
         <div className="overflow-x-auto">
@@ -1605,15 +1696,25 @@ export function ReportsAndAudit({ dept = null }) {
         stats={<StatCard icon={BarChart3} value={workspace.auditLogs.length} label="Audit entries" />}
         actions={
           <>
-            <Button variant="secondary" onClick={() => exportCsv('teams')}><Download className="w-4 h-4" /> Teams CSV</Button>
-            <Button onClick={() => exportCsv('students')}><Download className="w-4 h-4" /> Students CSV</Button>
+            <DownloadProgressButton variant="secondary" onDownload={(onP) => exportCsv('teams', {}, onP)}>
+              <Download className="w-4 h-4" /> Teams CSV
+            </DownloadProgressButton>
+            <DownloadProgressButton onDownload={(onP) => exportCsv('students', {}, onP)}>
+              <Download className="w-4 h-4" /> Students CSV
+            </DownloadProgressButton>
           </>
         }
       />
       <div className="flex flex-wrap gap-2 mb-4">
-        <Button size="sm" variant="secondary" onClick={() => exportCsv('mentors')}><Download className="w-3.5 h-3.5" /> Mentors CSV</Button>
-        <Button size="sm" variant="secondary" onClick={() => exportCsv('tickets')}><Download className="w-3.5 h-3.5" /> Tickets CSV</Button>
-        <Button size="sm" variant="secondary" onClick={() => exportCsv('submissions')}><Download className="w-3.5 h-3.5" /> Submissions CSV</Button>
+        <DownloadProgressButton size="sm" variant="secondary" onDownload={(onP) => exportCsv('mentors', {}, onP)}>
+          <Download className="w-3.5 h-3.5" /> Mentors CSV
+        </DownloadProgressButton>
+        <DownloadProgressButton size="sm" variant="secondary" onDownload={(onP) => exportCsv('tickets', {}, onP)}>
+          <Download className="w-3.5 h-3.5" /> Tickets CSV
+        </DownloadProgressButton>
+        <DownloadProgressButton size="sm" variant="secondary" onDownload={(onP) => exportCsv('submissions', {}, onP)}>
+          <Download className="w-3.5 h-3.5" /> Submissions CSV
+        </DownloadProgressButton>
       </div>
       <Card>
         {workspace.auditLogs.length === 0 ? (
@@ -1654,6 +1755,7 @@ export function AdminSettings() {
   const [allowedTypes, setAllowedTypes] = useState(workspace.settings.allowedTypes || '');
   const [maxUploadMb, setMaxUploadMb] = useState(String(workspace.settings.maxUploadMb || 10));
   const [teamSize, setTeamSize] = useState(String(workspace.settings.teamSize || 4));
+  const [settingsSaved, setSettingsSaved] = useState(false);
 
   const [restoreSnap, setRestoreSnap] = useState(null);
   const [restoreName, setRestoreName] = useState('');
@@ -1674,6 +1776,8 @@ export function AdminSettings() {
                   body: JSON.stringify({ allowedTypes, maxUploadMb: Number(maxUploadMb), teamSize: Number(teamSize) }),
                 });
                 setWorkspace((p) => ({ ...p, settings: s }));
+                setSettingsSaved(true);
+                setTimeout(() => setSettingsSaved(false), 1800);
                 say('Settings saved');
               } catch (err) {
                 say(err.message, 'error');
@@ -1685,7 +1789,7 @@ export function AdminSettings() {
               <Input label="Max upload (MB)" type="number" value={maxUploadMb} onChange={(e) => setMaxUploadMb(e.target.value)} />
               <Input label="Team size" type="number" value={teamSize} onChange={(e) => setTeamSize(e.target.value)} />
             </div>
-            <Button type="submit">Save settings</Button>
+            <Button type="submit" success={settingsSaved} successLabel="Saved!">Save settings</Button>
           </form>
         </Card>
 
@@ -1695,18 +1799,19 @@ export function AdminSettings() {
             Download a full JSON backup of the portal data, or restore from a backup file.
           </p>
           <div>
-            <Button
-              onClick={async () => {
+            <DownloadProgressButton
+              onDownload={async (onP) => {
                 try {
-                  const name = await downloadFile('/admin/backup', 'mdcp-backup.json');
+                  const name = await downloadFile('/admin/backup', 'mdcp-backup.json', onP);
                   say(`Downloaded ${name}`);
                 } catch (err) {
                   say(err.message, 'error');
+                  throw err;
                 }
               }}
             >
               <Download className="w-4 h-4" /> Download backup
-            </Button>
+            </DownloadProgressButton>
           </div>
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--mut)]">
             <span>Restore from backup file</span>

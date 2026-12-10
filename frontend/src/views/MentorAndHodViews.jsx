@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Download, Folder, Inbox, Plus, Upload, User, Users, Zap } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { api } from '../lib/api.js';
-import { atRiskReasons, cn, isAtRisk } from '../lib/utils.js';
+import { atRiskReasons, cn, fmtDate, fmtHist, isAtRisk } from '../lib/utils.js';
 import {
   Button,
   Card,
@@ -13,8 +13,13 @@ import {
   SelectField,
   StatCard,
   StatusPill,
-  Textarea,
 } from '../components/ui.jsx';
+import {
+  CopyLinkPill,
+  DownloadProgressButton,
+  MessageComposer,
+  SegmentedTabs,
+} from '../components/MotionPrimitives.jsx';
 
 export function MilestoneReviewBlock({ team }) {
   const { workspace, setWorkspace, say } = useApp();
@@ -337,21 +342,12 @@ export function MentorTeams() {
           <div className="text-xs text-[var(--mut)]">{tm.progress}% complete — weighted by approved milestones.</div>
           {reasons.length > 0 && <div className="text-xs text-[var(--mut)]">{reasons.join(' · ')}</div>}
 
-          <div className="flex flex-wrap gap-1.5 p-1 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)]">
-            {tabs.map((x) => (
-              <button
-                key={x}
-                type="button"
-                onClick={() => setSubView({ ...subView, tab: x })}
-                className={cn(
-                  'px-3 py-1.5 rounded-full text-xs font-medium capitalize cursor-pointer',
-                  tab === x ? 'bg-[var(--ink)] text-[var(--on)] font-semibold' : 'text-[var(--mut)]',
-                )}
-              >
-                {x}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs
+            layoutGroupId="mentorTeamTabs"
+            value={tab}
+            onChange={(x) => setSubView({ ...subView, tab: x })}
+            options={tabs.map((x) => ({ v: x, t: x.charAt(0).toUpperCase() + x.slice(1) }))}
+          />
 
           {tab === 'members' && (
             <div className="divide-y divide-[var(--border)]">
@@ -430,8 +426,19 @@ export function MentorTeams() {
           )}
 
           {tab === 'repository' && (
-            <div className="space-y-2 text-sm">
-              <div>{tm.github ? <>GitHub: <a href={tm.github} target="_blank" rel="noopener noreferrer" className="underline">{tm.github}</a></> : 'No repository link recorded yet.'}</div>
+            <div className="space-y-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                {tm.github ? (
+                  <>
+                    <CopyLinkPill value={tm.github} label={tm.github} />
+                    <a href={tm.github} target="_blank" rel="noopener noreferrer">
+                      <Button size="sm" variant="secondary">Open repo</Button>
+                    </a>
+                  </>
+                ) : (
+                  <span className="text-xs text-[var(--mut)]">No repository link recorded yet.</span>
+                )}
+              </div>
               <div>Submission: <StatusPill status={tm.submission?.status || 'Missing'} /></div>
             </div>
           )}
@@ -485,8 +492,6 @@ export function MentorTickets() {
   const { user, workspace, setWorkspace, say } = useApp();
   const ids = new Set(workspace.teams.filter((t) => t.mentorId === user?.id).map((t) => t.id));
   const list = workspace.tickets.filter((t) => ids.has(t.teamId));
-  const [commentTid, setCommentTid] = useState(null);
-  const [commentText, setCommentText] = useState('');
 
   return (
     <>
@@ -503,6 +508,20 @@ export function MentorTickets() {
               </div>
               <h3 className="font-semibold text-base">{t.title}</h3>
               <p className="text-xs text-[var(--mut)]">{t.desc}</p>
+              {t.timeline?.length > 0 && (
+                <div className="border-l-2 border-[var(--border)] pl-3 space-y-1 max-h-28 overflow-y-auto">
+                  {t.timeline.slice(-3).map((h, i) => {
+                    const item = fmtHist(h);
+                    return (
+                      <div key={i} className="text-[11px] text-[var(--mut)]">
+                        {item.by && <b className="text-[var(--ink)]">{item.by} </b>}
+                        {item.text}
+                        {item.at && <span> · {fmtDate(item.at)}</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
@@ -533,39 +552,27 @@ export function MentorTickets() {
                 >
                   Escalate
                 </Button>
-                <Button size="sm" variant="secondary" onClick={() => setCommentTid(t.id)}>Comment</Button>
               </div>
+              <MessageComposer
+                placeholder={`Reply to ${t.teamId}…`}
+                onSend={async (text) => {
+                  try {
+                    const u = await api(`/tickets/${t.id}/comments`, {
+                      method: 'POST',
+                      body: JSON.stringify({ text }),
+                    });
+                    setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === t.id ? u : x)) }));
+                    say('Reply sent');
+                  } catch (err) {
+                    say(err.message, 'error');
+                    throw err;
+                  }
+                }}
+              />
             </Card>
           ))}
         </div>
       )}
-
-      <Modal open={!!commentTid} onOpenChange={(o) => !o && setCommentTid(null)} title={`Comment on ${commentTid}`}>
-        <form
-          className="space-y-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            try {
-              const u = await api(`/tickets/${commentTid}/comments`, {
-                method: 'POST',
-                body: JSON.stringify({ text: commentText }),
-              });
-              setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === commentTid ? u : x)) }));
-              setCommentText('');
-              setCommentTid(null);
-              say('Comment posted');
-            } catch (err) {
-              say(err.message, 'error');
-            }
-          }}
-        >
-          <Textarea value={commentText} onChange={(e) => setCommentText(e.target.value)} required placeholder="Write a comment for the team…" />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setCommentTid(null)}>Cancel</Button>
-            <Button type="submit">Post</Button>
-          </div>
-        </form>
-      </Modal>
     </>
   );
 }
@@ -606,9 +613,9 @@ export function DeptHeadOverview() {
           </>
         }
         actions={
-          <Button onClick={() => exportCsv('teams')}>
+          <DownloadProgressButton onDownload={(onP) => exportCsv('teams', {}, onP)}>
             <Download className="w-4 h-4" /> Export {dept} CSV
-          </Button>
+          </DownloadProgressButton>
         }
       />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">

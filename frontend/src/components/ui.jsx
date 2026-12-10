@@ -1,13 +1,25 @@
-import React, { useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Select from '@radix-ui/react-select';
-import { AlertCircle, Check, ChevronDown, Eye, EyeOff, Loader2, Upload, X } from 'lucide-react';
-import { api } from '../lib/api.js';
+import { AlertCircle, Check, ChevronDown, Eye, EyeOff, FileText, Loader2, RotateCcw, Upload, X } from 'lucide-react';
+import { uploadWithProgress } from '../lib/api.js';
 import { avatarBg, cn } from '../lib/utils.js';
+import { OdometerNumber } from './MotionPrimitives.jsx';
 
-export function Button({ variant = 'primary', size = 'md', loading = false, className, children, disabled, ...props }) {
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  loading = false,
+  success = false,
+  successLabel = 'Saved!',
+  className,
+  children,
+  disabled,
+  ...props
+}) {
+  const reduced = useReducedMotion();
   const variants = {
     primary: 'bg-[var(--lime)] text-[#13171A] hover:brightness-95 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_8px_20px_-10px_#78a014] font-semibold',
     secondary: 'bg-[var(--surface-muted)] text-[var(--ink)] border border-[var(--border)] hover:bg-[var(--track)] font-medium',
@@ -26,15 +38,51 @@ export function Button({ variant = 'primary', size = 'md', loading = false, clas
       transition={{ duration: 0.15, ease: 'easeOut' }}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-full transition duration-150 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer',
-        variants[variant] || variants.primary,
+        'relative inline-flex items-center justify-center gap-2 rounded-full transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer',
+        success
+          ? 'bg-emerald-600 text-white font-semibold shadow-[0_0_0_4px_rgba(22,163,74,0.18)]'
+          : variants[variant] || variants.primary,
         sizes[size] || sizes.md,
         className,
       )}
       {...props}
     >
-      {loading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-      {children}
+      <AnimatePresence mode="popLayout" initial={false}>
+        {loading ? (
+          <motion.span
+            key="loading"
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.7 }}
+            className="inline-flex items-center gap-2"
+          >
+            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            {children}
+          </motion.span>
+        ) : success ? (
+          <motion.span
+            key="success"
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.5 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.7 }}
+            transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
+            className="inline-flex items-center gap-1.5"
+          >
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{successLabel}</span>
+          </motion.span>
+        ) : (
+          <motion.span
+            key="idle"
+            initial={reduced ? { opacity: 0 } : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="inline-flex items-center gap-2"
+          >
+            {children}
+          </motion.span>
+        )}
+      </AnimatePresence>
     </motion.button>
   );
 }
@@ -114,7 +162,9 @@ export function StatCard({ icon: Icon, value, label, badge }) {
       </span>
       <div className="min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <b className="text-xl font-medium leading-tight tabular-nums">{value}</b>
+          <b className="text-xl font-medium leading-tight tabular-nums">
+            <OdometerNumber value={value} />
+          </b>
           {badge}
         </div>
         <span className="text-xs text-[var(--mut)] block truncate max-w-[170px] leading-tight">{label}</span>
@@ -292,17 +342,27 @@ export function Drawer({ open, onOpenChange, title, description, children }) {
   );
 }
 
-export function Input({ label, className, ...props }) {
+export function Input({ label, error, className, ...props }) {
   return (
     <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--mut)] min-w-0">
       {label && <span>{label}</span>}
-      <input
-        className={cn(
-          'w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-base md:text-sm text-[var(--ink)] outline-none focus:border-[var(--ink)] focus:bg-[var(--surface)]',
-          className,
+      <div className="relative">
+        <input
+          aria-invalid={error ? 'true' : undefined}
+          className={cn(
+            'w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] border text-base md:text-sm text-[var(--ink)] outline-none transition-colors',
+            error
+              ? 'pr-10 border-[var(--danger)] focus:border-[var(--danger)] bg-rose-500/5'
+              : 'border-[var(--border)] focus:border-[var(--ink)] focus:bg-[var(--surface)]',
+            className,
+          )}
+          {...props}
+        />
+        {error && (
+          <AlertCircle className="w-4 h-4 text-[var(--danger)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         )}
-        {...props}
-      />
+      </div>
+      {error && <span className="text-[11px] font-semibold text-[var(--danger)]">{error}</span>}
     </label>
   );
 }
@@ -322,7 +382,7 @@ export function Textarea({ label, className, ...props }) {
   );
 }
 
-export function PasswordInput({ label, ...props }) {
+export function PasswordInput({ label, error, ...props }) {
   const [show, setShow] = useState(false);
   return (
     <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--mut)] min-w-0">
@@ -330,9 +390,18 @@ export function PasswordInput({ label, ...props }) {
       <div className="relative">
         <input
           type={show ? 'text' : 'password'}
-          className="w-full min-h-[44px] pl-3.5 pr-12 py-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-base md:text-sm text-[var(--ink)] outline-none focus:border-[var(--ink)] focus:bg-[var(--surface)]"
+          aria-invalid={error ? 'true' : undefined}
+          className={cn(
+            'w-full min-h-[44px] pl-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] border text-base md:text-sm text-[var(--ink)] outline-none transition-colors',
+            error
+              ? 'pr-16 border-[var(--danger)] focus:border-[var(--danger)] bg-rose-500/5'
+              : 'pr-12 border-[var(--border)] focus:border-[var(--ink)] focus:bg-[var(--surface)]',
+          )}
           {...props}
         />
+        {error && (
+          <AlertCircle className="w-4 h-4 text-[var(--danger)] absolute right-11 top-1/2 -translate-y-1/2 pointer-events-none" />
+        )}
         <button
           type="button"
           onClick={() => setShow((s) => !s)}
@@ -342,6 +411,7 @@ export function PasswordInput({ label, ...props }) {
           {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
       </div>
+      {error && <span className="text-[11px] font-semibold text-[var(--danger)]">{error}</span>}
     </label>
   );
 }
@@ -350,121 +420,226 @@ export function Dropzone({ accept, label = 'Drag & drop file here, or click to b
   const inputRef = useRef(null);
   const [over, setOver] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pct, setPct] = useState(0);
+  const [activeFile, setActiveFile] = useState(null);
   const [info, setInfo] = useState(null);
 
   const handleFile = async (file) => {
     if (!file) return;
+    const kb = Math.max(1, Math.round(file.size / 1024));
+    const ext = (file.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 4);
     setUploading(true);
+    setPct(8);
+    setActiveFile({ name: file.name, kb, ext });
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await api('/uploads', { method: 'POST', body: fd });
-      const kb = Math.max(1, Math.round(file.size / 1024));
-      setInfo({ name: file.name, kb, url: res?.url });
+      const res = await uploadWithProgress('/uploads', fd, (p) => setPct(p));
+      setPct(100);
+      setInfo({ name: file.name, kb, ext, url: res?.url });
       onUploaded?.(res, file);
     } catch (err) {
       onError?.(err.message || 'Upload failed');
+      setActiveFile(null);
+      setPct(0);
     } finally {
       setUploading(false);
     }
   };
 
   return (
-    <div
-      onClick={() => inputRef.current?.click()}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]);
-      }}
-      className={cn(
-        'rounded-2xl border-2 border-dashed p-4 text-center cursor-pointer transition bg-[var(--surface-muted)]',
-        over ? 'border-[var(--ink)] bg-[var(--qb)]' : 'border-[var(--border)] hover:border-[var(--ink)]/50',
-      )}
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        hidden
-        accept={accept}
-        onChange={(e) => {
-          if (e.target.files?.[0]) handleFile(e.target.files[0]);
+    <div className="space-y-2">
+      <div
+        onClick={() => inputRef.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
         }}
-      />
-      <Upload className="w-5 h-5 mx-auto text-[var(--mut)] mb-1.5" />
-      <div className="text-xs font-medium">
-        {uploading ? (
-          'Uploading…'
-        ) : info ? (
-          <span>
-            Attached:{' '}
-            {info.url ? (
-              <a
-                href={info.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="underline font-semibold"
-              >
-                {info.name}
-              </a>
-            ) : (
-              info.name
-            )}{' '}
-            ({info.kb} KB)
-          </span>
-        ) : (
-          label
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]);
+        }}
+        className={cn(
+          'rounded-2xl border-2 border-dashed p-4 text-center cursor-pointer transition bg-[var(--surface-muted)]',
+          over ? 'border-[var(--ink)] bg-[var(--qb)]' : 'border-[var(--border)] hover:border-[var(--ink)]/50',
         )}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          hidden
+          accept={accept}
+          onChange={(e) => {
+            if (e.target.files?.[0]) handleFile(e.target.files[0]);
+          }}
+        />
+        <Upload className="w-5 h-5 mx-auto text-[var(--mut)] mb-1.5" />
+        <div className="text-xs font-medium">{label}</div>
       </div>
+
+      <AnimatePresence>
+        {(uploading || info) && (activeFile || info) && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 shadow-xs"
+          >
+            {/* Video #01 Liquid Upload Sweep Fill */}
+            <motion.div
+              initial={{ width: '0%' }}
+              animate={{ width: `${uploading ? pct : 100}%` }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className={cn(
+                'absolute inset-y-0 left-0 pointer-events-none transition-colors duration-300',
+                uploading ? 'bg-[var(--coral)]/20' : 'bg-emerald-500/15',
+              )}
+            />
+            <div className="relative flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={cn(
+                    'w-9 h-9 rounded-xl grid place-items-center text-[10px] font-bold shrink-0 border',
+                    uploading
+                      ? 'bg-[var(--coral)]/15 text-[var(--danger)] border-[var(--coral)]/30'
+                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+                  )}
+                >
+                  {uploading ? (activeFile?.ext || <FileText className="w-4 h-4" />) : <Check className="w-4 h-4" />}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">
+                    {info?.url ? (
+                      <a
+                        href={info.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="underline"
+                      >
+                        {(activeFile || info).name}
+                      </a>
+                    ) : (
+                      (activeFile || info).name
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[var(--mut)]">
+                    {(activeFile || info).kb} KB · {uploading ? 'Uploading…' : 'Uploaded'}
+                  </div>
+                </div>
+              </div>
+              <span
+                className={cn(
+                  'text-xs font-bold tabular-nums shrink-0',
+                  uploading ? 'text-[var(--ink)]' : 'text-emerald-700 dark:text-emerald-300',
+                )}
+              >
+                {uploading ? `${pct}%` : '100% ✓'}
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
 export function ProgressRing({ percent = 0, size = 128 }) {
   const p = Math.max(0, Math.min(100, Number(percent) || 0));
+  const stroke = 9;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const targetOffset = circ - (p / 100) * circ;
+
   return (
-    <div
-      className="rounded-full grid place-items-center shrink-0"
-      style={{
-        width: size,
-        height: size,
-        background: `conic-gradient(var(--lime-deep) ${p}%, var(--track) 0)`,
-      }}
-    >
-      <div className="w-[calc(100%-18px)] h-[calc(100%-18px)] rounded-full bg-[var(--qb)] grid place-items-center text-center">
+    <div className="relative rounded-full grid place-items-center shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" strokeWidth={stroke} />
+        <motion.circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="var(--lime-deep)"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          initial={{ strokeDashoffset: circ }}
+          animate={{ strokeDashoffset: targetOffset }}
+          transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+        />
+      </svg>
+      <div className="absolute inset-[11px] rounded-full bg-[var(--qb)] grid place-items-center text-center">
         <div>
           <b className="text-2xl font-semibold tabular-nums block leading-none">{p}%</b>
-          <span className="text-[11px] text-[var(--mut)]">complete</span>
+          <span className="text-[11px] text-[var(--mut)]">{p >= 100 ? 'Goal hit' : 'complete'}</span>
         </div>
       </div>
     </div>
   );
 }
 
-export function Toast({ toast }) {
-  if (!toast) return null;
+export function Toast({ toast, onDismiss }) {
+  const [undoClicked, setUndoClicked] = useState(false);
+
+  useEffect(() => {
+    setUndoClicked(false);
+  }, [toast?.id]);
+
   return (
-    <div
-      role={toast.isError ? 'alert' : 'status'}
-      className={cn(
-        'fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[150] max-w-[calc(100%-24px)] flex items-center gap-2.5 px-4 py-2.5 rounded-full shadow-xl border text-sm font-medium',
-        toast.isError
-          ? 'bg-[var(--surface)] border-rose-500/40 text-rose-700 dark:text-rose-300'
-          : 'bg-[var(--surface)] border-[var(--border)] text-[var(--ink)]',
+    <AnimatePresence>
+      {toast && (
+        <motion.div
+          key={toast.id}
+          initial={{ opacity: 0, y: 18, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 12, scale: 0.96 }}
+          transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
+          role={toast.isError ? 'alert' : 'status'}
+          className={cn(
+            'fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[150] max-w-[calc(100%-24px)] overflow-hidden rounded-full shadow-xl border text-sm font-medium',
+            toast.onUndo
+              ? 'bg-[#13171A] text-white border-white/15 pl-4 pr-2.5 py-2'
+              : toast.isError
+              ? 'bg-[var(--surface)] border-rose-500/40 text-rose-700 dark:text-rose-300 px-4 py-2.5'
+              : 'bg-[var(--surface)] border-[var(--border)] text-[var(--ink)] px-4 py-2.5',
+          )}
+        >
+          <div className="flex items-center gap-2.5">
+            {toast.isError ? (
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+            ) : !toast.onUndo ? (
+              <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            ) : null}
+            <span className="truncate">{toast.message}</span>
+            {toast.onUndo && (
+              <button
+                type="button"
+                disabled={undoClicked}
+                onClick={() => {
+                  setUndoClicked(true);
+                  toast.onUndo();
+                  onDismiss?.();
+                }}
+                className="ml-1 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--coral)] text-[#13171A] text-xs font-bold hover:brightness-105 cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-3 h-3" /> UNDO
+              </button>
+            )}
+          </div>
+          {toast.onUndo && (
+            <motion.div
+              initial={{ scaleX: 1 }}
+              animate={{ scaleX: 0 }}
+              transition={{ duration: (toast.durationMs || 4500) / 1000, ease: 'linear' }}
+              style={{ transformOrigin: 'left' }}
+              className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[var(--coral)]"
+            />
+          )}
+        </motion.div>
       )}
-    >
-      {toast.isError ? (
-        <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-      ) : (
-        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-      )}
-      <span className="truncate">{toast.message}</span>
-    </div>
+    </AnimatePresence>
   );
 }

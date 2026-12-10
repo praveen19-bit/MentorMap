@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowRight,
   Bell,
+  Bookmark,
   Calendar,
   CheckSquare,
   ExternalLink,
@@ -9,7 +11,7 @@ import {
   Moon,
   Plus,
   Search,
-  Trash2,
+  Sun,
   Upload,
   User,
   Users,
@@ -35,6 +37,17 @@ import {
   StatusPill,
   Textarea,
 } from '../components/ui.jsx';
+import {
+  AlertsStackPreview,
+  CopyLinkPill,
+  ErrorShake,
+  LikeButton,
+  MessageComposer,
+  PinTrayButton,
+  SegmentedTabs,
+  ToggleSwitch,
+  TrashDeleteButton,
+} from '../components/MotionPrimitives.jsx';
 
 export function StudentHome() {
   const { user, workspace, myTeam, myMentor, go } = useApp();
@@ -153,20 +166,29 @@ export function StudentHome() {
                 <EmptyState icon={Bell} title="No announcements yet" description="Portal announcements from mentors and admins will appear here." />
               ) : (
                 <div className="divide-y divide-[var(--border)]">
-                  {workspace.announcements.map((a) => (
-                    <div key={a.id} className="flex items-start gap-3 py-2.5">
-                      <Avatar label="AN" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <b className="text-sm">{a.title}</b>
-                          <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--surface-muted)] border border-[var(--border)]">
-                            {a.audience}
-                          </span>
+                  {workspace.announcements.map((a, idx) => (
+                    <div key={a.id} className="flex items-start justify-between gap-3 py-2.5">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <Avatar label="AN" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <b className="text-sm">{a.title}</b>
+                            <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--surface-muted)] border border-[var(--border)]">
+                              {a.audience}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[var(--mut)] mt-0.5">{a.body}</p>
                         </div>
-                        <p className="text-xs text-[var(--mut)] mt-0.5">{a.body}</p>
                       </div>
+                      <LikeButton storageKey={`ann-${a.id}`} initialCount={12 + (idx % 5)} />
                     </div>
                   ))}
+                </div>
+              )}
+              {workspace.notifications.length > 0 && (
+                <div className="pt-3 mt-3 border-t border-[var(--border)] space-y-2">
+                  <div className="text-xs font-semibold text-[var(--mut)]">Recent alerts</div>
+                  <AlertsStackPreview notifications={workspace.notifications} onViewAll={() => go('notifications')} />
                 </div>
               )}
             </Card>
@@ -245,6 +267,11 @@ export function StudentTeam() {
           <p className="text-xs text-[var(--mut)]">
             Mentor: <b className="text-[var(--ink)]">{mn ? mn.name : 'No mentor assigned'}</b> {mn ? `(${mn.email})` : ''}
           </p>
+          <div className="flex flex-wrap gap-2">
+            <CopyLinkPill value={tm.id} label={`Team ID: ${tm.id}`} />
+            {tm.github && <CopyLinkPill value={tm.github} label={tm.github} />}
+            {tm.whatsapp && <CopyLinkPill value={tm.whatsapp} label="WhatsApp Invite Link" />}
+          </div>
           {tm.whatsapp || tm.github ? (
             <div className="flex flex-wrap gap-2">
               {tm.whatsapp && (
@@ -325,7 +352,13 @@ export function StudentBrief() {
         }
       />
       <Card className="space-y-4">
-        <h2 className="text-xl font-semibold">{ps.title}</h2>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="text-xl font-semibold">{ps.title}</h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <CopyLinkPill value={ps.id} label={`Code: ${ps.id}`} />
+            <LikeButton storageKey={`ps-${ps.id}`} initialCount={8} variant="bookmark" label="Endorse" />
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
           <div><div className="text-xs text-[var(--mut)]">Context</div><p className="mt-1">{ps.context || '—'}</p></div>
           <div><div className="text-xs text-[var(--mut)]">Problem</div><p className="mt-1">{ps.problem || '—'}</p></div>
@@ -356,6 +389,7 @@ export function StudentTasks() {
   const [st, setSt] = useState('Pending review');
   const [note, setNote] = useState('');
   const [ev, setEv] = useState('');
+  const [taskSaved, setTaskSaved] = useState(false);
 
   useEffect(() => {
     if (subView?.type === 'task') {
@@ -395,7 +429,12 @@ export function StudentTasks() {
             </div>
             <div className="text-xs text-[var(--mut)]">{tk.id} · Due {tk.due}</div>
             <div className="h-2 rounded-full bg-[var(--track)] overflow-hidden">
-              <div className="h-full bg-[var(--lime-deep)]" style={{ width: `${tk.progress}%` }} />
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${tk.progress}%` }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="h-full bg-[var(--lime-deep)]"
+              />
             </div>
             <form
               className="space-y-3"
@@ -411,6 +450,8 @@ export function StudentTasks() {
                     tasks: prev.tasks.map((x) => (x.id === tk.id ? u : x)),
                   }));
                   setNote('');
+                  setTaskSaved(true);
+                  setTimeout(() => setTaskSaved(false), 1800);
                   say('Progress updated');
                 } catch (err) {
                   say(err.message, 'error');
@@ -426,7 +467,7 @@ export function StudentTasks() {
               <Textarea label="Progress note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you complete?" />
               <Input label="Evidence URL / filename" value={ev} onChange={(e) => setEv(e.target.value)} placeholder="screenshot.png or build.apk" />
               <Dropzone onUploaded={(res, f) => setEv(res?.url || f.name)} onError={(m) => say(m, 'error')} />
-              <Button type="submit">Submit progress update</Button>
+              <Button type="submit" success={taskSaved} successLabel="Updated!">Submit progress update</Button>
             </form>
           </Card>
 
@@ -516,6 +557,8 @@ export function StudentTickets() {
   const [prio, setPrio] = useState('Low');
   const [desc, setDesc] = useState('');
   const [img, setImg] = useState('');
+  const [ticketShake, setTicketShake] = useState(0);
+  const [ticketErr, setTicketErr] = useState('');
 
   if (!tm && !subView) {
     return (
@@ -571,9 +614,9 @@ export function StudentTickets() {
               </Button>
             )}
           </Card>
-          <Card className="space-y-2.5">
-            <h3 className="font-semibold text-base">Timeline</h3>
-            <div className="border-l-2 border-[var(--border)] pl-3 space-y-2">
+          <Card className="space-y-3">
+            <h3 className="font-semibold text-base">Timeline & messages</h3>
+            <div className="border-l-2 border-[var(--border)] pl-3 space-y-2 max-h-64 overflow-y-auto">
               {(t.timeline || []).map((h, i) => {
                 const item = fmtHist(h);
                 return (
@@ -585,6 +628,25 @@ export function StudentTickets() {
                 );
               })}
             </div>
+            <MessageComposer
+              placeholder="Send follow-up message to your mentor…"
+              onSend={async (text) => {
+                try {
+                  const u = await api(`/tickets/${t.id}/comments`, {
+                    method: 'POST',
+                    body: JSON.stringify({ text }),
+                  });
+                  setWorkspace((prev) => ({
+                    ...prev,
+                    tickets: prev.tickets.map((x) => (x.id === t.id ? u : x)),
+                  }));
+                  say('Message sent');
+                } catch (err) {
+                  say(err.message, 'error');
+                  throw err;
+                }
+              }}
+            />
           </Card>
         </div>
       </div>
@@ -608,20 +670,13 @@ export function StudentTickets() {
         }
       />
 
-      <div className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-[var(--surface)] border border-[var(--border)] mb-4">
-        {statuses.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setFilter(s)}
-            className={cn(
-              'px-3.5 py-2 rounded-full text-xs font-medium min-h-[38px] cursor-pointer transition',
-              filter === s ? 'bg-[var(--ink)] text-[var(--on)] font-semibold' : 'text-[var(--mut)] hover:text-[var(--ink)]',
-            )}
-          >
-            {s}
-          </button>
-        ))}
+      <div className="mb-4">
+        <SegmentedTabs
+          layoutGroupId="studentTicketFilter"
+          value={filter}
+          onChange={setFilter}
+          options={statuses}
+        />
       </div>
 
       {list.length === 0 ? (
@@ -649,56 +704,61 @@ export function StudentTickets() {
       )}
 
       <Modal open={createOpen} onOpenChange={setCreateOpen} title="Create support ticket" description="Raised directly to your mentor.">
-        <form
-          className="space-y-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            try {
-              const t = await api('/tickets', {
-                method: 'POST',
-                body: JSON.stringify({ teamId: tm.id, title, category: cat, priority: prio, desc, image: img }),
-              });
-              setWorkspace((prev) => ({ ...prev, tickets: [t, ...prev.tickets] }));
-              setTitle('');
-              setDesc('');
-              setImg('');
-              setCreateOpen(false);
-              say(`Ticket ${t.id} created`);
-            } catch (err) {
-              say(err.message, 'error');
-            }
-          }}
-        >
-          <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Brief summary" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <SelectField
-              label="Category"
-              value={cat}
-              onValueChange={setCat}
-              options={['Mobile SDK', 'API / Backend', 'Hardware / Lab', 'Deployment']}
-            />
-            <SelectField
-              label="Priority"
-              value={prio}
-              onValueChange={setPrio}
-              options={['Low', 'Medium', 'High']}
-            />
-          </div>
-          <Textarea label="Description" value={desc} onChange={(e) => setDesc(e.target.value)} required />
-          <Input label="Image attachment" value={img} onChange={(e) => setImg(e.target.value)} placeholder="screenshot.png" />
-          <Dropzone accept="image/*" onUploaded={(res, f) => setImg(res?.url || f.name)} onError={(m) => say(m, 'error')} />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button type="submit">Submit ticket</Button>
-          </div>
-        </form>
+        <ErrorShake shakeKey={ticketShake}>
+          <form
+            className="space-y-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setTicketErr('');
+              try {
+                const t = await api('/tickets', {
+                  method: 'POST',
+                  body: JSON.stringify({ teamId: tm.id, title, category: cat, priority: prio, desc, image: img }),
+                });
+                setWorkspace((prev) => ({ ...prev, tickets: [t, ...prev.tickets] }));
+                setTitle('');
+                setDesc('');
+                setImg('');
+                setCreateOpen(false);
+                say(`Ticket ${t.id} created`);
+              } catch (err) {
+                setTicketErr(err.message || 'Could not submit ticket');
+                setTicketShake((s) => s + 1);
+                say(err.message, 'error');
+              }
+            }}
+          >
+            <Input label="Title" value={title} onChange={(e) => { setTitle(e.target.value); setTicketErr(''); }} error={ticketErr} required placeholder="Brief summary" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <SelectField
+                label="Category"
+                value={cat}
+                onValueChange={setCat}
+                options={['Mobile SDK', 'API / Backend', 'Hardware / Lab', 'Deployment']}
+              />
+              <SelectField
+                label="Priority"
+                value={prio}
+                onValueChange={setPrio}
+                options={['Low', 'Medium', 'High']}
+              />
+            </div>
+            <Textarea label="Description" value={desc} onChange={(e) => setDesc(e.target.value)} required />
+            <Input label="Image attachment" value={img} onChange={(e) => setImg(e.target.value)} placeholder="screenshot.png" />
+            <Dropzone accept="image/*" onUploaded={(res, f) => setImg(res?.url || f.name)} onError={(m) => say(m, 'error')} />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
+              <Button type="submit">Submit ticket</Button>
+            </div>
+          </form>
+        </ErrorShake>
       </Modal>
     </>
   );
 }
 
 export function ResourcesView({ canManage = false, embedded = false }) {
-  const { workspace, setWorkspace, hydrateWorkspace, say } = useApp();
+  const { workspace, setWorkspace, hydrateWorkspace, pinnedResources, togglePinResource, say } = useApp();
   const [cat, setCat] = useState('All');
   const [stage, setStage] = useState('All');
   const [addOpen, setAddOpen] = useState(false);
@@ -718,10 +778,52 @@ export function ResourcesView({ canManage = false, embedded = false }) {
     setAddOpen(true);
   };
 
+  const deleteResourceWithUndo = (r) => {
+    const snapshot = workspace.resources;
+    setWorkspace((prev) => ({
+      ...prev,
+      resources: prev.resources.filter((x) => x.id !== r.id),
+    }));
+    let undone = false;
+    const timer = setTimeout(async () => {
+      if (undone) return;
+      try {
+        await api(`/resources/${r.id}`, { method: 'DELETE' });
+      } catch (err) {
+        setWorkspace((prev) => ({ ...prev, resources: snapshot }));
+        say(err.message || 'Could not delete resource', 'error');
+      }
+    }, 4500);
+
+    say(`Removed "${r.title}"`, 'info', {
+      durationMs: 4500,
+      onUndo: () => {
+        undone = true;
+        clearTimeout(timer);
+        setWorkspace((prev) => ({ ...prev, resources: snapshot }));
+      },
+    });
+  };
+
   const cats = ['All', 'Mobile SDK', 'API / Backend', 'Architecture', 'Deployment'];
   const stages = ['All', 'Foundation', 'UI & State', 'Backend & API', 'Testing & Release'];
   const list = workspace.resources.filter(
     (r) => (cat === 'All' || r.category === cat) && (stage === 'All' || r.stage === stage),
+  );
+  const pinnedBadge = (
+    <motion.span
+      key={pinnedResources.length}
+      initial={{ scale: 0.7 }}
+      animate={{ scale: 1 }}
+      transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
+      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] shadow-xs"
+    >
+      <Bookmark className="w-3.5 h-3.5 text-[var(--coral)] fill-current" />
+      <span>Pinned tray</span>
+      <b className="px-1.5 py-0.5 rounded-full bg-[var(--coral)] text-[#13171A] text-[10px] tabular-nums">
+        {pinnedResources.length}
+      </b>
+    </motion.span>
   );
 
   return (
@@ -729,7 +831,7 @@ export function ResourcesView({ canManage = false, embedded = false }) {
       {!embedded ? (
         <PageHeader
           title="Learning Resources"
-          stats={<StatCard icon={Folder} value={list.length} label="Resources available" />}
+          stats={<StatCard icon={Folder} value={list.length} label="Resources available" badge={pinnedBadge} />}
           actions={
             canManage && (
               <Button onClick={() => openResModal(null)}>
@@ -739,8 +841,11 @@ export function ResourcesView({ canManage = false, embedded = false }) {
           }
         />
       ) : (
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="text-lg font-semibold">Learning Resources ({list.length})</h2>
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-lg font-semibold">Learning Resources ({list.length})</h2>
+            {pinnedBadge}
+          </div>
           {canManage && (
             <Button size="sm" onClick={() => openResModal(null)}>
               <Plus className="w-4 h-4" /> Add resource
@@ -774,25 +879,18 @@ export function ResourcesView({ canManage = false, embedded = false }) {
               <h3 className="font-semibold text-base">{r.title}</h3>
               <div className="mt-auto flex items-center justify-between gap-2 pt-2">
                 <span className="text-xs text-[var(--mut)]">By {r.by}</span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <PinTrayButton
+                    pinned={pinnedResources.includes(r.id)}
+                    onToggle={() => togglePinResource(r.id)}
+                  />
                   {canManage && (
                     <>
                       <Button size="sm" variant="secondary" onClick={() => openResModal(r)}>Edit</Button>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={async () => {
-                          try {
-                            await api(`/resources/${r.id}`, { method: 'DELETE' });
-                            await hydrateWorkspace();
-                            say('Resource deleted');
-                          } catch (err) {
-                            say(err.message, 'error');
-                          }
-                        }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
+                      <TrashDeleteButton
+                        title="Delete resource"
+                        onClick={() => deleteResourceWithUndo(r)}
+                      />
                     </>
                   )}
                   <a href={r.url} target="_blank" rel="noopener noreferrer">
@@ -866,6 +964,7 @@ export function StudentSubmissions() {
   const [apkFileId, setApkFileId] = useState(sub?.apkFileId || '');
   const [aabFileId, setAabFileId] = useState(sub?.aabFileId || '');
   const [docsFileId, setDocsFileId] = useState(sub?.docsFileId || '');
+  const [subSaved, setSubSaved] = useState(false);
 
   if (!tm) {
     return (
@@ -908,6 +1007,8 @@ export function StudentSubmissions() {
                   ...prev,
                   teams: prev.teams.map((x) => (x.id === tm.id ? { ...x, submission: u } : x)),
                 }));
+                setSubSaved(true);
+                setTimeout(() => setSubSaved(false), 1800);
                 say('Submission updated');
               } catch (err) {
                 say(err.message, 'error');
@@ -915,10 +1016,12 @@ export function StudentSubmissions() {
             }}
           >
             <Input label="GitHub repository URL" value={gh} onChange={(e) => setGh(e.target.value)} placeholder="https://github.com/…" />
-            <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" checked={source} onChange={(e) => setSource(e.target.checked)} className="w-4 h-4" /> Source link verified</label>
-            <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" checked={apk} onChange={(e) => setApk(e.target.checked)} className="w-4 h-4" /> Release APK uploaded</label>
-            <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" checked={aab} onChange={(e) => setAab(e.target.checked)} className="w-4 h-4" /> Signed AAB uploaded</label>
-            <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" checked={docs} onChange={(e) => setDocs(e.target.checked)} className="w-4 h-4" /> Technical documentation (PDF)</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <ToggleSwitch checked={source} onCheckedChange={setSource} label="Source link verified" />
+              <ToggleSwitch checked={apk} onCheckedChange={setApk} label="Release APK uploaded" />
+              <ToggleSwitch checked={aab} onCheckedChange={setAab} label="Signed AAB uploaded" />
+              <ToggleSwitch checked={docs} onCheckedChange={setDocs} label="Technical docs (PDF)" />
+            </div>
             <Input label="Demo video URL" value={demoVideo} onChange={(e) => setDemoVideo(e.target.value)} placeholder="https://…" />
             <div className="space-y-1">
               <span className="text-xs font-medium text-[var(--mut)]">Release APK</span>
@@ -932,7 +1035,7 @@ export function StudentSubmissions() {
               <span className="text-xs font-medium text-[var(--mut)]">Documentation (PDF)</span>
               <Dropzone accept=".pdf,.doc,.docx" onUploaded={(res) => { setDocsFileId(res?.id || ''); setDocs(true); }} onError={(m) => say(m, 'error')} />
             </div>
-            <Button type="submit">Update submission</Button>
+            <Button type="submit" success={subSaved} successLabel="Saved!">Update submission</Button>
           </form>
         </Card>
 
@@ -966,6 +1069,9 @@ export function StudentProfile() {
   const [cur, setCur] = useState('');
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
+  const [profileSaved, setProfileSaved] = useState(false);
+  const [pwErr, setPwErr] = useState('');
+  const [pwShake, setPwShake] = useState(0);
 
   return (
     <>
@@ -991,6 +1097,8 @@ export function StudentProfile() {
                       ...prev,
                       students: prev.students.map((x) => (x.id === me.id ? { ...x, ...u } : x)),
                     }));
+                    setProfileSaved(true);
+                    setTimeout(() => setProfileSaved(false), 1800);
                     say('Profile updated');
                   } catch (err) {
                     say(err.message, 'error');
@@ -1000,7 +1108,7 @@ export function StudentProfile() {
                 <Input label="Phone number" value={phone} onChange={(e) => setPhone(e.target.value)} />
                 <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
                 <Input label="GitHub username" value={github} onChange={(e) => setGithub(e.target.value)} />
-                <Button type="submit">Save contact details</Button>
+                <Button type="submit" success={profileSaved} successLabel="Saved!">Save contact details</Button>
               </form>
             </Card>
 
@@ -1046,29 +1154,42 @@ export function StudentProfile() {
         <Card>
           <h2 className="font-semibold text-base mb-1">Change password</h2>
           <p className="text-xs text-[var(--mut)] mb-3">After changing your password, you will sign in again.</p>
-          <form
-            className="space-y-3"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (p1.length < 8) return say('Min 8 characters required', 'error');
-              if (p1 !== p2) return say('Passwords do not match', 'error');
-              try {
-                const res = await api('/auth/change-password', {
-                  method: 'POST',
-                  body: JSON.stringify({ old_password: cur, new_password: p1 }),
-                });
-                say(res.message || 'Password updated');
-                await signOut();
-              } catch (err) {
-                say(err.message, 'error');
-              }
-            }}
-          >
-            <PasswordInput label="Current password" value={cur} onChange={(e) => setCur(e.target.value)} required />
-            <PasswordInput label="New password" value={p1} onChange={(e) => setP1(e.target.value)} required />
-            <PasswordInput label="Confirm new password" value={p2} onChange={(e) => setP2(e.target.value)} required />
-            <Button type="submit">Change password</Button>
-          </form>
+          <ErrorShake shakeKey={pwShake}>
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPwErr('');
+                if (p1.length < 8) {
+                  setPwErr('Min 8 characters required');
+                  setPwShake((s) => s + 1);
+                  return say('Min 8 characters required', 'error');
+                }
+                if (p1 !== p2) {
+                  setPwErr('Passwords do not match');
+                  setPwShake((s) => s + 1);
+                  return say('Passwords do not match', 'error');
+                }
+                try {
+                  const res = await api('/auth/change-password', {
+                    method: 'POST',
+                    body: JSON.stringify({ old_password: cur, new_password: p1 }),
+                  });
+                  say(res.message || 'Password updated');
+                  await signOut();
+                } catch (err) {
+                  setPwErr(err.message || 'Could not update password');
+                  setPwShake((s) => s + 1);
+                  say(err.message, 'error');
+                }
+              }}
+            >
+              <PasswordInput label="Current password" value={cur} onChange={(e) => { setCur(e.target.value); setPwErr(''); }} required />
+              <PasswordInput label="New password" value={p1} onChange={(e) => { setP1(e.target.value); setPwErr(''); }} required />
+              <PasswordInput label="Confirm new password" value={p2} onChange={(e) => { setP2(e.target.value); setPwErr(''); }} error={pwErr} required />
+              <Button type="submit">Change password</Button>
+            </form>
+          </ErrorShake>
         </Card>
       </div>
     </>
@@ -1143,12 +1264,14 @@ export function NotificationsView() {
               {workspace.settings.allowedTypes} · {workspace.settings.maxUploadMb} MB
             </span>
           </div>
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="text-[var(--mut)]">Theme</span>
-            <Button size="sm" variant="secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-              Toggle Light / Dark
-            </Button>
-          </div>
+          <ToggleSwitch
+            checked={document.documentElement.dataset.theme === 'dark'}
+            onCheckedChange={(on) => setTheme(on ? 'dark' : 'light')}
+            label="Dark mode"
+            description={document.documentElement.dataset.theme === 'dark' ? 'On · Dark frosted surface' : 'Off · Light frosted surface'}
+            iconOn={Moon}
+            iconOff={Sun}
+          />
         </Card>
       </div>
     </>

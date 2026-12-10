@@ -168,31 +168,37 @@ export function AppShell({ children }) {
 
   return (
     <div className="min-h-[100dvh] flex flex-col w-full px-3.5 sm:px-6 md:pl-[104px] md:pr-7 pt-4 sm:pt-5 pb-24 md:pb-10">
-      {/* Desktop Left Floating Quick-Actions Rail (Solvik exact position: left 20px, top 150px) */}
+      {/* Desktop Left Floating Quick-Actions Rail (Solvik exact + Dock magnification) */}
       <aside
         aria-label="Quick actions"
         className="hidden md:flex fixed left-5 top-[150px] z-40 flex-col items-center gap-1.5 w-[64px] py-3 rounded-[34px] glass-card shadow-lg"
       >
-        <button
+        <motion.button
+          whileHover={{ scale: 1.16 }}
+          whileTap={{ scale: 0.94 }}
+          transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
           type="button"
           title="Search (⌘K)"
           aria-label="Search"
           onClick={() => setSearchOpen(true)}
-          className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+          className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
         >
           <Search className="w-4 h-4" />
-        </button>
+        </motion.button>
 
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
-            <button
+            <motion.button
+              whileHover={{ scale: 1.16 }}
+              whileTap={{ scale: 0.94 }}
+              transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
               type="button"
               title="Quick create"
               aria-label="Create"
-              className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+              className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-            </button>
+            </motion.button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content side="right" sideOffset={12} className="z-[120] min-w-[180px] rounded-2xl bg-[var(--pop)] border border-[var(--border)] p-1.5 shadow-xl">
@@ -216,26 +222,32 @@ export function AppShell({ children }) {
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
 
-        <button
+        <motion.button
+          whileHover={{ scale: 1.16 }}
+          whileTap={{ scale: 0.94 }}
+          transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
           type="button"
           title={user?.role === 'student' ? 'My team' : user?.role === 'mentor' ? 'My teams' : 'Overview'}
           aria-label="Quick links"
           onClick={() => go(user?.role === 'student' ? 'team' : user?.role === 'mentor' ? 'mentor_teams' : 'overview')}
-          className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+          className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
         >
           <Star className="w-4 h-4" />
-        </button>
+        </motion.button>
 
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
-            <button
+            <motion.button
+              whileHover={{ scale: 1.16 }}
+              whileTap={{ scale: 0.94 }}
+              transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
               type="button"
               title="Milestones"
               aria-label="Milestones"
-              className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+              className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
             >
               <Calendar className="w-4 h-4" />
-            </button>
+            </motion.button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content side="right" sideOffset={12} className="z-[120] w-64 rounded-2xl bg-[var(--pop)] border border-[var(--border)] p-3 shadow-xl">
@@ -253,28 +265,34 @@ export function AppShell({ children }) {
         </DropdownMenu.Root>
 
         {user?.role !== 'student' && (
-          <button
+          <motion.button
+            whileHover={{ scale: 1.16 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
             type="button"
             title="Export CSV"
             aria-label="Export CSV"
             onClick={() => exportCsv('teams')}
-            className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+            className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4" />
-          </button>
+          </motion.button>
         )}
 
         <hr className="w-6 border-t border-[var(--border)] my-1" />
 
-        <button
+        <motion.button
+          whileHover={{ scale: 1.16 }}
+          whileTap={{ scale: 0.94 }}
+          transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
           type="button"
           title="Toggle theme"
           aria-label="Toggle theme"
           onClick={() => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')}
-          className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition cursor-pointer"
+          className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
         >
           {document.documentElement.dataset.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-        </button>
+        </motion.button>
       </aside>
 
       {/* Solvik 3-column Sticky Header */}
@@ -393,9 +411,20 @@ export function AppShell({ children }) {
                 className="relative w-10 h-10 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] grid place-items-center hover:bg-[var(--track)] cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-[var(--coral)]" />
-                )}
+                <AnimatePresence>
+                  {unreadCount > 0 && (
+                    <motion.span
+                      key={unreadCount}
+                      initial={{ scale: 0.3, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.3, opacity: 0 }}
+                      transition={{ type: 'spring', duration: 0.32, bounce: 0 }}
+                      className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#e53935] text-white text-[10px] font-bold grid place-items-center shadow-sm tabular-nums"
+                    >
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
               </button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
