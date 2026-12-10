@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   BarChart3,
@@ -302,12 +303,17 @@ export function AppShell({ children }) {
                 type="button"
                 onClick={() => go(item.id)}
                 className={cn(
-                  'px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer shrink-0',
-                  active
-                    ? 'bg-[var(--ink)] text-[var(--on)] shadow-xs'
-                    : 'text-[var(--ink)] hover:bg-[var(--surface-muted)]',
+                  'relative px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0',
+                  active ? 'text-[var(--on)]' : 'text-[var(--ink)] hover:bg-[var(--surface-muted)]',
                 )}
               >
+                {active && (
+                  <motion.span
+                    layoutId="desktopNavPill"
+                    transition={{ type: 'spring', duration: 0.35, bounce: 0 }}
+                    className="absolute inset-0 rounded-full bg-[var(--ink)] -z-10 shadow-xs"
+                  />
+                )}
                 {item.label}
               </button>
             );
@@ -504,10 +510,19 @@ export function AppShell({ children }) {
         </div>
       </header>
 
-      {/* Main Content with smooth page transfer animation */}
-      <main key={route} className="flex-1 min-w-0 page-enter">
-        {children}
-      </main>
+      {/* Main Content with smooth Framer Motion page transfer animation */}
+      <AnimatePresence mode="wait">
+        <motion.main
+          key={route}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="flex-1 min-w-0"
+        >
+          {children}
+        </motion.main>
+      </AnimatePresence>
 
       {/* Footer */}
       <footer className="mt-8 pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--mut)]">
@@ -533,10 +548,17 @@ export function AppShell({ children }) {
               type="button"
               onClick={() => (item.isSheet ? setMobileMoreOpen(true) : go(item.id))}
               className={cn(
-                'flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium transition cursor-pointer',
-                active ? 'bg-[var(--ink)] text-[var(--on)] font-semibold' : 'text-[var(--mut)]',
+                'relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium transition-colors cursor-pointer',
+                active ? 'text-[var(--on)] font-semibold' : 'text-[var(--mut)]',
               )}
             >
+              {active && (
+                <motion.span
+                  layoutId="mobileNavPill"
+                  transition={{ type: 'spring', duration: 0.35, bounce: 0 }}
+                  className="absolute inset-0 rounded-xl bg-[var(--ink)] -z-10"
+                />
+              )}
               <Icon className="w-4 h-4" />
               <span className="truncate max-w-full px-1">{item.label}</span>
             </button>

@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Select from '@radix-ui/react-select';
@@ -20,10 +21,12 @@ export function Button({ variant = 'primary', size = 'md', loading = false, clas
     lg: 'min-h-[48px] px-6 py-2.5 text-base',
   };
   return (
-    <button
+    <motion.button
+      whileTap={disabled || loading ? undefined : { scale: 0.96 }}
+      transition={{ duration: 0.15, ease: 'easeOut' }}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-full transition duration-150 active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer',
+        'inline-flex items-center justify-center gap-2 rounded-full transition duration-150 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer',
         variants[variant] || variants.primary,
         sizes[size] || sizes.md,
         className,
@@ -32,21 +35,25 @@ export function Button({ variant = 'primary', size = 'md', loading = false, clas
     >
       {loading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
       {children}
-    </button>
+    </motion.button>
   );
 }
 
 export function Card({ className, children, ...props }) {
   return (
-    <section
+    <motion.section
+      initial={{ opacity: 0, y: 10 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.08 }}
+      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
       className={cn(
-        'glass-card rounded-3xl p-4 md:p-5 min-w-0 transition-shadow',
+        'glass-card relative rounded-3xl p-4 md:p-5 min-w-0 transition-shadow',
         className,
       )}
       {...props}
     >
       {children}
-    </section>
+    </motion.section>
   );
 }
 

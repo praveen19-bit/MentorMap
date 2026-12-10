@@ -1,4 +1,5 @@
 import React from 'react';
+import { MotionConfig } from 'motion/react';
 import { AppProvider, useApp } from './context/AppContext.jsx';
 
 class ErrorBoundary extends React.Component {
@@ -128,9 +129,11 @@ function RootContent() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AppProvider>
-        <RootContent />
-      </AppProvider>
+      <MotionConfig reducedMotion="user">
+        <AppProvider>
+          <RootContent />
+        </AppProvider>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

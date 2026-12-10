@@ -117,30 +117,11 @@ button, a, input, select, textarea {
 .bgfx i:nth-child(2) { --c: var(--b2); right: -30vmax; top: 8vh; animation-duration: 32s; animation-delay: -8s; }
 .bgfx i:nth-child(3) { --c: var(--b3); left: 5vw; bottom: -35vmax; animation-duration: 38s; animation-delay: -15s; }
 .bgfx i:nth-child(4) { --c: var(--b1); right: -15vmax; bottom: -30vmax; width: 55vmax; height: 55vmax; animation-duration: 44s; animation-delay: -22s; }
-.bgfx::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -70vmax;
-  width: 140vmax;
-  height: 140vmax;
-  margin-left: -70vmax;
-  background: repeating-conic-gradient(rgba(255, 255, 255, 0.2) 0 5deg, transparent 5deg 15deg);
-  -webkit-mask-image: radial-gradient(circle, #000, transparent 58%);
-  mask-image: radial-gradient(circle, #000, transparent 58%);
-  animation: mdcpSpin 140s linear infinite;
-}
-[data-theme="dark"] .bgfx::before {
-  opacity: 0.12;
-}
 
 @keyframes mdcpFloat {
   0% { transform: translate3d(0, 0, 0) scale(1); }
   50% { transform: translate3d(12vw, 8vh, 0) scale(1.15); }
   100% { transform: translate3d(-8vw, 14vh, 0) scale(0.92); }
-}
-@keyframes mdcpSpin {
-  to { transform: rotate(360deg); }
 }
 @keyframes pageEnter {
   from { opacity: 0; transform: translateY(8px); }
@@ -163,17 +144,17 @@ button, a, input, select, textarea {
   animation: barGrow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Frosted Solvik glass card */
-.glass-card {
-  position: relative;
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--border);
-  animation: cardIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.glass-card.qcard-surface {
-  background: var(--qb);
+@layer components {
+  /* Frosted Solvik glass card */
+  .glass-card {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+  }
+  .glass-card.qcard-surface {
+    background: var(--qb);
+  }
 }
 
 /* Solvik dark deal/task card */
