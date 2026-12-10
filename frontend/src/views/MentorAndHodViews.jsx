@@ -20,6 +20,7 @@ import {
   MessageComposer,
   SegmentedTabs,
 } from '../components/MotionPrimitives.jsx';
+import { TeamCardsGrid, TicketKanbanBoard } from '../components/RedesignedWidgets.jsx';
 
 export function MilestoneReviewBlock({ team }) {
   const { workspace, setWorkspace, say } = useApp();
@@ -288,7 +289,8 @@ export function MentorDashboard() {
 }
 
 export function MentorTeams() {
-  const { user, workspace, setWorkspace, subView, setSubView, myProblem, say } = useApp();
+  const { user, workspace, setWorkspace, subView, setSubView, myMentor, myProblem, say } = useApp();
+  const [viewMode, setViewMode] = useState('cards');
   const teams = workspace.teams.filter((t) => t.mentorId === user?.id);
 
   if (subView?.type === 'student') {
@@ -449,11 +451,33 @@ export function MentorTeams() {
 
   return (
     <>
-      <PageHeader title="My Teams" stats={<StatCard icon={Users} value={teams.length} label="Assigned teams" />} />
-      <Card>
-        {teams.length === 0 ? (
-          <EmptyState icon={Users} title="No assigned teams yet" />
-        ) : (
+      <PageHeader
+        title="My Teams"
+        stats={<StatCard icon={Users} value={teams.length} label="Assigned teams" />}
+        actions={
+          <SegmentedTabs
+            layoutGroupId="mentorTeamsView"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { v: 'cards', t: 'Cards' },
+              { v: 'table', t: 'Table' },
+            ]}
+          />
+        }
+      />
+      {teams.length === 0 ? (
+        <Card><EmptyState icon={Users} title="No assigned teams yet" /></Card>
+      ) : viewMode === 'cards' ? (
+        <TeamCardsGrid
+          teams={teams}
+          myMentor={myMentor}
+          myProblem={myProblem}
+          actionLabel="Open"
+          onAction={(t) => setSubView({ type: 'mteam', id: t.id, tab: 'members' })}
+        />
+      ) : (
+        <Card>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left min-w-[560px]">
               <thead>
@@ -482,22 +506,59 @@ export function MentorTeams() {
               </tbody>
             </table>
           </div>
-        )}
-      </Card>
+        </Card>
+      )}
     </>
   );
 }
 
 export function MentorTickets() {
   const { user, workspace, setWorkspace, say } = useApp();
+  const [viewMode, setViewMode] = useState('board');
+  const [drawerTicketId, setDrawerTicketId] = useState(null);
   const ids = new Set(workspace.teams.filter((t) => t.mentorId === user?.id).map((t) => t.id));
   const list = workspace.tickets.filter((t) => ids.has(t.teamId));
+  const activeDrawerTicket = list.find((t) => t.id === drawerTicketId) || null;
+
+  const moveTicket = async (t, target) => {
+    try {
+      let u;
+      if (target === 'In progress') u = await api(`/tickets/${t.id}/start`, { method: 'POST' });
+      else if (target === 'Resolved') u = await api(`/tickets/${t.id}/resolve`, { method: 'POST' });
+      else if (target === 'Open') u = await api(`/tickets/${t.id}/reopen`, { method: 'POST' });
+      else return say('Students close tickets once resolved', 'error');
+      setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === t.id ? u : x)) }));
+      say(`Ticket moved to ${target}`);
+    } catch (err) {
+      say(err.message, 'error');
+    }
+  };
 
   return (
     <>
-      <PageHeader title="Ticket Queue" stats={<StatCard icon={Inbox} value={list.length} label="Tickets" />} />
+      <PageHeader
+        title="Ticket Queue"
+        stats={<StatCard icon={Inbox} value={list.length} label="Tickets" />}
+        actions={
+          <SegmentedTabs
+            layoutGroupId="mentorTicketView"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { v: 'board', t: 'Board' },
+              { v: 'queue', t: 'Queue' },
+            ]}
+          />
+        }
+      />
       {list.length === 0 ? (
         <Card><EmptyState icon={Inbox} title="No tickets in queue" description="Tickets raised by your assigned teams will appear here." /></Card>
+      ) : viewMode === 'board' ? (
+        <TicketKanbanBoard
+          tickets={list}
+          onSelectTicket={(t) => setDrawerTicketId(t.id)}
+          onMoveTicket={moveTicket}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {list.map((t) => (
@@ -573,6 +634,56 @@ export function MentorTickets() {
           ))}
         </div>
       )}
+
+      <Modal
+        open={!!activeDrawerTicket}
+        onOpenChange={(o) => !o && setDrawerTicketId(null)}
+        title={activeDrawerTicket ? `${activeDrawerTicket.id} · ${activeDrawerTicket.title}` : ''}
+        description={activeDrawerTicket ? `Team ${activeDrawerTicket.teamId} · ${activeDrawerTicket.category} · ${activeDrawerTicket.priority}` : ''}
+      >
+        {activeDrawerTicket && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <StatusPill status={activeDrawerTicket.status} />
+              <div className="flex gap-2">
+                <Button size="sm" onClick={() => moveTicket(activeDrawerTicket, 'Resolved')}>Resolve</Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={async () => {
+                    try {
+                      const u = await api(`/tickets/${activeDrawerTicket.id}/escalate`, { method: 'POST' });
+                      setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === activeDrawerTicket.id ? u : x)) }));
+                      say('Escalated');
+                    } catch (err) {
+                      say(err.message, 'error');
+                    }
+                  }}
+                >
+                  Escalate
+                </Button>
+              </div>
+            </div>
+            <p className="text-sm">{activeDrawerTicket.desc}</p>
+            <MessageComposer
+              placeholder={`Reply to ${activeDrawerTicket.teamId}…`}
+              onSend={async (text) => {
+                try {
+                  const u = await api(`/tickets/${activeDrawerTicket.id}/comments`, {
+                    method: 'POST',
+                    body: JSON.stringify({ text }),
+                  });
+                  setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === activeDrawerTicket.id ? u : x)) }));
+                  say('Reply sent');
+                } catch (err) {
+                  say(err.message, 'error');
+                  throw err;
+                }
+              }}
+            />
+          </div>
+        )}
+      </Modal>
     </>
   );
 }

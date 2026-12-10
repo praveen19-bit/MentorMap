@@ -629,15 +629,6 @@ export function Toast({ toast, onDismiss }) {
               </button>
             )}
           </div>
-          {toast.onUndo && (
-            <motion.div
-              initial={{ scaleX: 1 }}
-              animate={{ scaleX: 0 }}
-              transition={{ duration: (toast.durationMs || 4500) / 1000, ease: 'linear' }}
-              style={{ transformOrigin: 'left' }}
-              className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[var(--coral)]"
-            />
-          )}
         </motion.div>
       )}
     </AnimatePresence>

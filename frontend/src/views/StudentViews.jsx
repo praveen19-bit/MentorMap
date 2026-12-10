@@ -48,6 +48,7 @@ import {
   ToggleSwitch,
   TrashDeleteButton,
 } from '../components/MotionPrimitives.jsx';
+import { TicketKanbanBoard } from '../components/RedesignedWidgets.jsx';
 
 export function StudentHome() {
   const { user, workspace, myTeam, myMentor, go } = useApp();
@@ -550,6 +551,7 @@ export function StudentTickets() {
   const { workspace, setWorkspace, myTeam, subView, setSubView, say } = useApp();
   const tm = myTeam;
   const [filter, setFilter] = useState('All');
+  const [viewMode, setViewMode] = useState('board');
   const [createOpen, setCreateOpen] = useState(false);
 
   const [title, setTitle] = useState('');
@@ -670,16 +672,25 @@ export function StudentTickets() {
         }
       />
 
-      <div className="mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <SegmentedTabs
           layoutGroupId="studentTicketFilter"
           value={filter}
           onChange={setFilter}
           options={statuses}
         />
+        <SegmentedTabs
+          layoutGroupId="studentTicketView"
+          value={viewMode}
+          onChange={setViewMode}
+          options={[
+            { v: 'board', t: 'Board' },
+            { v: 'list', t: 'List' },
+          ]}
+        />
       </div>
 
-      {list.length === 0 ? (
+      {list.length === 0 && viewMode === 'list' ? (
         <Card>
           <EmptyState
             icon={Zap}
@@ -688,6 +699,27 @@ export function StudentTickets() {
             action={<Button size="sm" onClick={() => setCreateOpen(true)}>Create ticket</Button>}
           />
         </Card>
+      ) : viewMode === 'board' ? (
+        <TicketKanbanBoard
+          tickets={workspace.tickets.filter((t) => t.teamId === tm?.id)}
+          onSelectTicket={(t) => setSubView({ type: 'ticket', id: t.id })}
+          onMoveTicket={async (t, target) => {
+            if (target === 'Closed' && t.status === 'Resolved') {
+              try {
+                const u = await api(`/tickets/${t.id}/confirm`, { method: 'POST' });
+                setWorkspace((prev) => ({
+                  ...prev,
+                  tickets: prev.tickets.map((x) => (x.id === t.id ? u : x)),
+                }));
+                say('Ticket closed');
+              } catch (err) {
+                say(err.message, 'error');
+              }
+            } else {
+              say('Students can drag Resolved tickets to Closed; mentors move Open → In progress → Resolved', 'error');
+            }
+          }}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {list.map((t) => (

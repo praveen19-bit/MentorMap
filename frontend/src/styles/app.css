@@ -96,7 +96,7 @@ button, a, input, select, textarea {
   font-variant-numeric: tabular-nums;
 }
 
-/* Solvik animated background + subtle rotating light rays */
+/* Solvik animated background (floating colour blobs only; the spinning light-rays overlay was removed) */
 .bgfx {
   position: fixed;
   inset: 0;
@@ -175,7 +175,7 @@ button, a, input, select, textarea {
   }
 }
 
-/* Solvik dark deal/task card */
+/* MentorMap Redesigned Liquid-Glass Components */
 .dcard {
   background: var(--dk);
   color: #f2f4f0;
@@ -189,6 +189,95 @@ button, a, input, select, textarea {
 @media (hover: hover) {
   .dcard:hover { transform: translateY(-2px); }
 }
+
+/* Redesigned Kanban Ticket Pipeline Columns & Cards */
+.mm-board {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 2px 2px 10px;
+  scrollbar-width: none;
+  align-items: flex-start;
+}
+.mm-board::-webkit-scrollbar { display: none; }
+.mm-col {
+  flex: 0 0 85%;
+  scroll-snap-align: center;
+  background: var(--glass-bg);
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 70vh;
+  backdrop-filter: blur(14px);
+}
+.mm-col.over { outline: 2px dashed var(--ink); }
+.mm-col-cards {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 64px;
+  scrollbar-width: thin;
+}
+.mm-tcard {
+  border-radius: 20px;
+  padding: 14px 15px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  min-height: 142px;
+  color: #13171A;
+  flex: none;
+  text-align: left;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+.mm-tcard:hover { transform: translateY(-2px); }
+.mm-tcard.k1 { background: #A9C9EE; }
+.mm-tcard.k2 { background: #C9DF7C; }
+.mm-tcard.k3 { background: #F2B6A5; }
+.mm-tcard.k4 { background: #393D40; color: #F2F4F0; }
+
+@media (min-width: 760px) {
+  .mm-col { flex: 0 0 44%; max-height: 640px; }
+}
+@media (min-width: 1200px) {
+  .mm-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; padding: 0; }
+  .mm-col { flex: none; }
+}
+
+/* Redesigned Team Cards (.cc) */
+.mm-team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  gap: 14px;
+}
+.mm-team-card {
+  background: var(--glass-bg);
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  padding: 18px;
+  backdrop-filter: blur(14px);
+  min-width: 0;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+@media (hover: hover) {
+  .mm-team-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--ink) 28%, transparent); }
+}
+.mm-kv {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--track);
+  border-radius: 16px;
+  padding: 10px 12px;
+  margin: 12px 0 10px;
+}
+.mm-kv span { font-size: 11px; color: var(--mut); display: block; }
+.mm-kv b { font-weight: 600; font-size: 14px; display: block; truncate: true; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

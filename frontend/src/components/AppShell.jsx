@@ -4,7 +4,6 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   BarChart3,
   Bell,
-  Calendar,
   CheckSquare,
   ChevronDown,
   Command,
@@ -22,6 +21,7 @@ import {
   Shield,
   Star,
   Sun,
+  Target,
   TrendingUp,
   Upload,
   User,
@@ -235,50 +235,6 @@ export function AppShell({ children }) {
           <Star className="w-4 h-4" />
         </motion.button>
 
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <motion.button
-              whileHover={{ scale: 1.16 }}
-              whileTap={{ scale: 0.94 }}
-              transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
-              type="button"
-              title="Milestones"
-              aria-label="Milestones"
-              className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
-            >
-              <Calendar className="w-4 h-4" />
-            </motion.button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content side="right" sideOffset={12} className="z-[120] w-64 rounded-2xl bg-[var(--pop)] border border-[var(--border)] p-3 shadow-xl">
-              <div className="font-semibold text-xs text-[var(--mut)] mb-2">Milestone weights</div>
-              <div className="space-y-1.5">
-                {workspace.milestones.map((m) => (
-                  <div key={m.id} className="flex items-center justify-between text-xs">
-                    <span>{m.name}</span>
-                    <b>{m.weight}%</b>
-                  </div>
-                ))}
-              </div>
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-
-        {user?.role !== 'student' && (
-          <motion.button
-            whileHover={{ scale: 1.16 }}
-            whileTap={{ scale: 0.94 }}
-            transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
-            type="button"
-            title="Export CSV"
-            aria-label="Export CSV"
-            onClick={() => exportCsv('teams')}
-            className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
-          >
-            <Download className="w-4 h-4" />
-          </motion.button>
-        )}
-
         <hr className="w-6 border-t border-[var(--border)] my-1" />
 
         <motion.button
@@ -295,23 +251,23 @@ export function AppShell({ children }) {
         </motion.button>
       </aside>
 
-      {/* Solvik 3-column Sticky Header */}
-      <header className="sticky top-2 z-40 flex items-center justify-between gap-3 px-2 py-1.5 mb-2">
+      {/* MentorMap Redesigned 3-column Sticky Header */}
+      <header className="sticky top-2 z-40 flex items-center justify-between gap-3 px-1 sm:px-2 py-1.5 mb-2">
         <button
           type="button"
           onClick={() => go(nav.primary[0]?.id || 'home')}
           className="flex items-center gap-2.5 font-display font-semibold text-[21px] shrink-0 cursor-pointer"
         >
           <span className="w-[38px] h-[38px] rounded-[11px] bg-[var(--lime)] text-[#13171A] grid place-items-center shadow-xs">
-            <Sun className="w-4 h-4" />
+            <Target className="w-4 h-4" />
           </span>
-          <span>mdcp</span>
+          <span>MentorMap</span>
         </button>
 
         {/* Desktop Centered Frosted Nav Pill */}
         <nav
           aria-label="Main navigation"
-          className="hidden md:flex flex-wrap items-center justify-center gap-0.5 p-1 rounded-full bg-[var(--glass-bg-strong)] backdrop-blur-md border border-[var(--border)] shadow-sm min-w-0"
+          className="hidden md:flex items-center gap-0.5 p-1 rounded-full bg-[var(--glass-bg)] backdrop-blur-md border border-[var(--border)] shadow-sm min-w-0 max-w-full overflow-x-auto"
         >
           {nav.primary.map((item) => {
             const active = isNavActive(item.id);
@@ -555,16 +511,16 @@ export function AppShell({ children }) {
 
       {/* Footer */}
       <footer className="mt-8 pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--mut)]">
-        <span>MDCP v1.0 · Mobile Development Coordination Portal</span>
+        <span>MentorMap · Mobile Development Coordination Portal</span>
         <Button variant="secondary" size="sm" onClick={() => say('Help: contact your mentor or portal admin')}>
           Need help?
         </Button>
       </footer>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Floating Frosted Mobile Rail (matching MentorMap-Frontend.zip mobile shell) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--surface)]/95 backdrop-blur-md border-t border-[var(--border)] px-2 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom,0px))] grid grid-flow-col auto-cols-fr gap-1"
+        className="md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(10px+env(safe-area-inset-bottom,0px))] z-40 w-[calc(100%-24px)] max-w-md rounded-full glass-card shadow-[0_14px_36px_-10px_rgba(0,0,0,0.3)] px-2 py-1.5 grid grid-flow-col auto-cols-fr gap-1"
       >
         {mobileTabs.map((item) => {
           const Icon = item.icon;
@@ -577,7 +533,7 @@ export function AppShell({ children }) {
               type="button"
               onClick={() => (item.isSheet ? setMobileMoreOpen(true) : go(item.id))}
               className={cn(
-                'relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium transition-colors cursor-pointer',
+                'relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-full text-[10px] font-medium transition-colors cursor-pointer',
                 active ? 'text-[var(--on)] font-semibold' : 'text-[var(--mut)]',
               )}
             >
@@ -585,7 +541,7 @@ export function AppShell({ children }) {
                 <motion.span
                   layoutId="mobileNavPill"
                   transition={{ type: 'spring', duration: 0.35, bounce: 0 }}
-                  className="absolute inset-0 rounded-xl bg-[var(--ink)] -z-10"
+                  className="absolute inset-0 rounded-full bg-[var(--ink)] -z-10"
                 />
               )}
               <Icon className="w-4 h-4" />
@@ -624,7 +580,7 @@ export function AppShell({ children }) {
       </Modal>
 
       {/* Search Modal */}
-      <Modal open={searchOpen} onOpenChange={setSearchOpen} title="Search MDCP" description="Find teams, students, and tickets.">
+      <Modal open={searchOpen} onOpenChange={setSearchOpen} title="Search MentorMap" description="Find teams, students, and tickets.">
         <div className="flex items-center gap-2 px-3.5 min-h-[46px] rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] mb-3">
           <Search className="w-4 h-4 text-[var(--mut)]" />
           <input

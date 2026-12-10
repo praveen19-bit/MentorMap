@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Moon, Sun } from 'lucide-react';
+import { Moon, Sun, Target } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { api } from '../lib/api.js';
 import { Button, Card, Input, PasswordInput } from '../components/ui.jsx';
@@ -43,9 +43,9 @@ export function LandingAndAuth() {
         <header className="flex items-center justify-between px-4 py-2.5 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm">
           <div className="flex items-center gap-2 font-display font-bold text-lg">
             <span className="w-9 h-9 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center">
-              <Sun className="w-4 h-4" />
+              <Target className="w-4 h-4" />
             </span>
-            <span>mdcp</span>
+            <span>MentorMap</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -114,7 +114,7 @@ export function LandingAndAuth() {
         </main>
 
         <footer className="pt-4 border-t border-[var(--border)] text-xs text-[var(--mut)] flex justify-between">
-          <span>MDCP · Mobile Development Coordination Portal</span>
+          <span>MentorMap · Mobile Development Coordination Portal</span>
         </footer>
       </div>
     );
@@ -126,9 +126,9 @@ export function LandingAndAuth() {
         <Card className="w-full max-w-md p-6">
           <div className="flex items-center gap-2 font-display font-bold text-lg mb-4">
             <span className="w-9 h-9 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center">
-              <Sun className="w-4 h-4" />
+              <Target className="w-4 h-4" />
             </span>
-            <span>mdcp</span>
+            <span>MentorMap</span>
           </div>
           <h1 className="text-2xl font-semibold mb-2">Forgot password</h1>
           {forgotMsg ? (
@@ -243,9 +243,9 @@ export function LandingAndAuth() {
         <div className="hidden lg:block">
           <div className="flex items-center gap-2 font-display font-bold text-xl mb-6">
             <span className="w-10 h-10 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center">
-              <Sun className="w-5 h-5" />
+              <Target className="w-5 h-5" />
             </span>
-            <span>mdcp</span>
+            <span>MentorMap</span>
           </div>
           <h2 className="text-4xl font-semibold leading-tight">Ship your college mobile app, milestone by milestone.</h2>
           <p className="text-base text-[var(--mut)] mt-3 max-w-[38ch]">
@@ -261,9 +261,9 @@ export function LandingAndAuth() {
               className="flex items-center gap-2 font-display font-bold text-lg cursor-pointer"
             >
               <span className="w-9 h-9 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center">
-                <Sun className="w-4 h-4" />
+                <Target className="w-4 h-4" />
               </span>
-              <span>mdcp</span>
+              <span>MentorMap</span>
             </button>
             <button
               type="button"
@@ -275,7 +275,7 @@ export function LandingAndAuth() {
             </button>
           </div>
 
-          <h1 className="text-xl font-semibold">Mobile Development Coordination Portal</h1>
+          <h1 className="text-xl font-semibold">Sign in to MentorMap</h1>
           {stats && (
             <p className="text-xs text-[var(--mut)] mt-1 tabular-nums">
               {Number(stats.total_students).toLocaleString()} students · {Number(stats.total_teams).toLocaleString()} teams ·{' '}

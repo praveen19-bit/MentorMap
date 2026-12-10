@@ -48,6 +48,7 @@ import {
   ToggleSwitch,
   TrashDeleteButton,
 } from '../components/MotionPrimitives.jsx';
+import { TeamCardsGrid, TicketKanbanBoard } from '../components/RedesignedWidgets.jsx';
 import { MilestoneReviewBlock } from './MentorAndHodViews.jsx';
 import { ResourcesView } from './StudentViews.jsx';
 
@@ -980,9 +981,10 @@ export function AdminMentorsDepts() {
 }
 
 export function AdminTeams() {
-  const { workspace, hydrateWorkspace, myMentor, say } = useApp();
+  const { workspace, hydrateWorkspace, myMentor, myProblem, say } = useApp();
   const [q, setQ] = useState('');
   const [deptFilter, setDeptFilter] = useState('All');
+  const [viewMode, setViewMode] = useState('cards');
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTeam, setEditTeam] = useState(null);
@@ -1038,8 +1040,47 @@ export function AdminTeams() {
           options={['All', ...workspace.departments.map((d) => d.id)]}
           onSelect={(v) => { setDeptFilter(v); setPage(1); }}
         />
+        <SegmentedTabs
+          layoutGroupId="adminTeamsView"
+          value={viewMode}
+          onChange={setViewMode}
+          options={[
+            { v: 'cards', t: 'Cards' },
+            { v: 'table', t: 'Table' },
+          ]}
+        />
       </div>
-      <Card>
+      {viewMode === 'cards' ? (
+        <div className="space-y-4">
+          {shownTeams.length === 0 ? (
+            <Card><EmptyState icon={Folder} title="No teams match." /></Card>
+          ) : (
+            <TeamCardsGrid
+              teams={shownTeams}
+              myMentor={myMentor}
+              myProblem={myProblem}
+              actionLabel="Edit"
+              onAction={(t) => {
+                setEditTeam(t);
+                setEMentor(t.mentorId || '');
+                setEProb(t.problemId || '');
+                setEWa(t.whatsapp || '');
+                setEGh(t.github || '');
+              }}
+            />
+          )}
+          <Card className="py-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-[var(--mut)] tabular-nums">Page {pg} of {pages} · {filteredTeams.length} teams</span>
+              <div className="flex gap-2">
+                <Button size="sm" variant="secondary" disabled={pg <= 1} onClick={() => setPage(pg - 1)}>Prev</Button>
+                <Button size="sm" variant="secondary" disabled={pg >= pages} onClick={() => setPage(pg + 1)}>Next</Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      ) : (
+        <Card>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left min-w-[600px]">
             <thead>
@@ -1096,6 +1137,7 @@ export function AdminTeams() {
           </div>
         </div>
       </Card>
+      )}
 
       <Modal open={createOpen} onOpenChange={setCreateOpen} title="Create team" description="Up to 4 unassigned students; duplicate membership is blocked.">
         <form
@@ -1343,7 +1385,24 @@ export function AdminMonitoring() {
 
 export function AdminTickets() {
   const { workspace, setWorkspace, exportCsv, say } = useApp();
+  const [viewMode, setViewMode] = useState('board');
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
   const assignees = [...new Set([...workspace.mentors.map((m) => m.name), ...workspace.departments.map((d) => d.head).filter(Boolean)])];
+  const activeTicket = workspace.tickets.find((t) => t.id === selectedTicketId) || null;
+
+  const moveTicket = async (t, target) => {
+    try {
+      let u;
+      if (target === 'In progress') u = await api(`/tickets/${t.id}/start`, { method: 'POST' });
+      else if (target === 'Resolved') u = await api(`/tickets/${t.id}/resolve`, { method: 'POST' });
+      else if (target === 'Open') u = await api(`/tickets/${t.id}/reopen`, { method: 'POST' });
+      else return say('Students close tickets once resolved', 'error');
+      setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === t.id ? u : x)) }));
+      say(`Moved to ${target}`);
+    } catch (err) {
+      say(err.message, 'error');
+    }
+  };
 
   return (
     <>
@@ -1351,13 +1410,30 @@ export function AdminTickets() {
         title="Ticket Administration"
         stats={<StatCard icon={Inbox} value={workspace.tickets.length} label="All tickets" />}
         actions={
-          <DownloadProgressButton onDownload={(onP) => exportCsv('tickets', {}, onP)}>
-            <Download className="w-4 h-4" /> Export tickets
-          </DownloadProgressButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedTabs
+              layoutGroupId="adminTicketView"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { v: 'board', t: 'Board' },
+                { v: 'cards', t: 'Cards' },
+              ]}
+            />
+            <DownloadProgressButton onDownload={(onP) => exportCsv('tickets', {}, onP)}>
+              <Download className="w-4 h-4" /> Export tickets
+            </DownloadProgressButton>
+          </div>
         }
       />
       {workspace.tickets.length === 0 ? (
         <Card><EmptyState icon={Inbox} title="No support tickets yet" description="Tickets raised by student teams will appear here." /></Card>
+      ) : viewMode === 'board' ? (
+        <TicketKanbanBoard
+          tickets={workspace.tickets}
+          onSelectTicket={(t) => setSelectedTicketId(t.id)}
+          onMoveTicket={moveTicket}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {workspace.tickets.map((t) => (
@@ -1431,6 +1507,69 @@ export function AdminTickets() {
           ))}
         </div>
       )}
+
+      <Modal
+        open={!!activeTicket}
+        onOpenChange={(o) => !o && setSelectedTicketId(null)}
+        title={activeTicket ? `${activeTicket.id} · ${activeTicket.title}` : ''}
+        description={activeTicket ? `Team ${activeTicket.teamId} · Assigned: ${activeTicket.assignedTo}` : ''}
+      >
+        {activeTicket && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <StatusPill status={activeTicket.status} />
+              <div className="flex items-center gap-2 flex-wrap">
+                <FilterMenu
+                  label="Assignee"
+                  value={activeTicket.assignedTo}
+                  options={assignees}
+                  onSelect={async (assignedTo) => {
+                    try {
+                      const u = await api(`/tickets/${activeTicket.id}/reassign`, { method: 'POST', body: JSON.stringify({ assignedTo }) });
+                      setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === activeTicket.id ? u : x)) }));
+                      say('Reassigned');
+                    } catch (err) {
+                      say(err.message, 'error');
+                    }
+                  }}
+                />
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={async () => {
+                    try {
+                      const u = await api(`/tickets/${activeTicket.id}/escalate`, { method: 'POST' });
+                      setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === activeTicket.id ? u : x)) }));
+                      say('Escalated');
+                    } catch (err) {
+                      say(err.message, 'error');
+                    }
+                  }}
+                >
+                  Escalate
+                </Button>
+              </div>
+            </div>
+            <p className="text-sm">{activeTicket.desc}</p>
+            <MessageComposer
+              placeholder={`Admin note on ${activeTicket.id}…`}
+              onSend={async (text) => {
+                try {
+                  const u = await api(`/tickets/${activeTicket.id}/comments`, {
+                    method: 'POST',
+                    body: JSON.stringify({ text }),
+                  });
+                  setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === activeTicket.id ? u : x)) }));
+                  say('Note sent');
+                } catch (err) {
+                  say(err.message, 'error');
+                  throw err;
+                }
+              }}
+            />
+          </div>
+        )}
+      </Modal>
     </>
   );
 }
