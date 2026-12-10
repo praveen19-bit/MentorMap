@@ -166,11 +166,11 @@ export function AppShell({ children }) {
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
   return (
-    <div className="min-h-[100dvh] flex flex-col max-w-[1320px] mx-auto px-3 sm:px-6 md:pl-24 pt-3 pb-24 md:pb-8">
-      {/* Desktop Left Floating Quick-Actions Rail (from original MDCP liquid-glass design) */}
+    <div className="min-h-[100dvh] flex flex-col max-w-[1360px] mx-auto px-3.5 sm:px-7 md:pl-[112px] pt-4 sm:pt-5 pb-24 md:pb-10">
+      {/* Desktop Left Floating Quick-Actions Rail (Solvik exact position: left 20px, top 150px) */}
       <aside
         aria-label="Quick actions"
-        className="hidden md:flex fixed left-4 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 w-14 py-3 rounded-full glass-card"
+        className="hidden md:flex fixed left-5 top-[150px] z-40 flex-col items-center gap-1.5 w-[64px] py-3 rounded-[34px] glass-card shadow-lg"
       >
         <button
           type="button"
@@ -276,21 +276,24 @@ export function AppShell({ children }) {
         </button>
       </aside>
 
-      {/* Sticky Top Header */}
-      <header className="sticky top-2 z-40 flex items-center justify-between gap-3 px-3.5 py-2 rounded-3xl lg:rounded-full bg-[var(--glass-bg-strong)] backdrop-blur-md border border-[var(--border)] shadow-sm mb-5">
+      {/* Solvik 3-column Sticky Header */}
+      <header className="sticky top-2 z-40 flex items-center justify-between gap-3 px-2 py-1.5 mb-2">
         <button
           type="button"
           onClick={() => go(nav.primary[0]?.id || 'home')}
-          className="flex items-center gap-2 font-display font-bold text-lg shrink-0 cursor-pointer"
+          className="flex items-center gap-2.5 font-display font-semibold text-[21px] shrink-0 cursor-pointer"
         >
-          <span className="w-9 h-9 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center shadow-xs">
+          <span className="w-[38px] h-[38px] rounded-[11px] bg-[var(--lime)] text-[#13171A] grid place-items-center shadow-xs">
             <Sun className="w-4 h-4" />
           </span>
           <span>mdcp</span>
         </button>
 
-        {/* Desktop Single-Row Navigation */}
-        <nav aria-label="Main navigation" className="hidden md:flex flex-1 min-w-0 flex-wrap items-center justify-center gap-1">
+        {/* Desktop Centered Frosted Nav Pill */}
+        <nav
+          aria-label="Main navigation"
+          className="hidden md:flex flex-wrap items-center justify-center gap-0.5 p-1 rounded-full bg-[var(--glass-bg-strong)] backdrop-blur-md border border-[var(--border)] shadow-sm min-w-0"
+        >
           {nav.primary.map((item) => {
             const active = isNavActive(item.id);
             return (
@@ -299,10 +302,10 @@ export function AppShell({ children }) {
                 type="button"
                 onClick={() => go(item.id)}
                 className={cn(
-                  'px-3 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer shrink-0',
+                  'px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer shrink-0',
                   active
                     ? 'bg-[var(--ink)] text-[var(--on)] shadow-xs'
-                    : 'text-[var(--ink)] hover:bg-[var(--track)]',
+                    : 'text-[var(--ink)] hover:bg-[var(--surface-muted)]',
                 )}
               >
                 {item.label}
@@ -315,10 +318,10 @@ export function AppShell({ children }) {
                 <button
                   type="button"
                   className={cn(
-                    'inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer shrink-0',
+                    'inline-flex items-center gap-1 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer shrink-0',
                     ADMIN_MORE_ROUTES.has(route) || (user?.role === 'mentor' && ['mentor_submissions', 'uploads'].includes(route))
                       ? 'bg-[var(--ink)] text-[var(--on)] shadow-xs'
-                      : 'text-[var(--ink)] hover:bg-[var(--track)]',
+                      : 'text-[var(--ink)] hover:bg-[var(--surface-muted)]',
                   )}
                 >
                   More <ChevronDown className="w-3.5 h-3.5 opacity-75" />
@@ -501,8 +504,10 @@ export function AppShell({ children }) {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 min-w-0">{children}</main>
+      {/* Main Content with smooth page transfer animation */}
+      <main key={route} className="flex-1 min-w-0 page-enter">
+        {children}
+      </main>
 
       {/* Footer */}
       <footer className="mt-8 pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--mut)]">

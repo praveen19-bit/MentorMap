@@ -2,33 +2,35 @@ import React, { useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Select from '@radix-ui/react-select';
-import { AlertCircle, Check, ChevronDown, Eye, EyeOff, Upload, X } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, Eye, EyeOff, Loader2, Upload, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { avatarBg, cn } from '../lib/utils.js';
 
-export function Button({ variant = 'primary', size = 'md', className, children, ...props }) {
+export function Button({ variant = 'primary', size = 'md', loading = false, className, children, disabled, ...props }) {
   const variants = {
-    primary: 'bg-[var(--lime)] text-[var(--ink-on-lime)] hover:brightness-95 shadow-sm font-semibold',
-    secondary: 'bg-[var(--surface)] text-[var(--ink)] border border-[var(--border)] hover:bg-[var(--surface-muted)] font-medium',
+    primary: 'bg-[var(--lime)] text-[#13171A] hover:brightness-95 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_8px_20px_-10px_#78a014] font-semibold',
+    secondary: 'bg-[var(--surface-muted)] text-[var(--ink)] border border-[var(--border)] hover:bg-[var(--track)] font-medium',
     ghost: 'bg-transparent text-[var(--ink)] hover:bg-[var(--track)] font-medium',
     dark: 'bg-[var(--ink)] text-[var(--on)] hover:opacity-90 font-semibold',
     danger: 'bg-[var(--danger)] text-white hover:opacity-90 font-semibold',
   };
   const sizes = {
     sm: 'min-h-[38px] md:min-h-[34px] px-3.5 py-1.5 text-xs',
-    md: 'min-h-[44px] md:min-h-[40px] px-4 py-2 text-sm',
+    md: 'min-h-[44px] md:min-h-[42px] px-5 py-2 text-sm',
     lg: 'min-h-[48px] px-6 py-2.5 text-base',
   };
   return (
     <button
+      disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-full transition active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer',
+        'inline-flex items-center justify-center gap-2 rounded-full transition duration-150 active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer',
         variants[variant] || variants.primary,
         sizes[size] || sizes.md,
         className,
       )}
       {...props}
     >
+      {loading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
       {children}
     </button>
   );
@@ -100,16 +102,16 @@ export function EmptyState({ icon: Icon, title, description, action }) {
 
 export function StatCard({ icon: Icon, value, label, badge }) {
   return (
-    <div className="glass-card flex items-center gap-3 p-3 rounded-2xl min-w-0">
-      <span className="w-10 h-10 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] grid place-items-center shrink-0">
+    <div className="flex items-center gap-2.5 min-w-0">
+      <span className="w-11 h-11 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] grid place-items-center shrink-0">
         {Icon && <Icon className="w-4 h-4 text-[var(--ink)]" />}
       </span>
       <div className="min-w-0">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <b className="text-lg font-semibold leading-tight tabular-nums">{value}</b>
+        <div className="flex items-center gap-2 flex-wrap">
+          <b className="text-xl font-medium leading-tight tabular-nums">{value}</b>
           {badge}
         </div>
-        <span className="text-xs text-[var(--mut)] block truncate">{label}</span>
+        <span className="text-xs text-[var(--mut)] block truncate max-w-[170px] leading-tight">{label}</span>
       </div>
     </div>
   );
@@ -117,12 +119,13 @@ export function StatCard({ icon: Icon, value, label, badge }) {
 
 export function PageHeader({ title, stats, actions }) {
   return (
-    <div className="flex flex-col gap-3 mb-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl md:text-4xl font-semibold tracking-tight">{title}</h1>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-      </div>
-      {stats && <div className="grid grid-cols-2 md:flex md:flex-wrap gap-2.5">{stats}</div>}
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 my-4">
+      <h1 className="text-[32px] md:text-[40px] leading-[1.05] font-medium tracking-[-0.02em] w-full md:w-auto">
+        {title}
+      </h1>
+      {stats && <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-6 gap-y-3">{stats}</div>}
+      <span className="hidden md:block flex-1" />
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

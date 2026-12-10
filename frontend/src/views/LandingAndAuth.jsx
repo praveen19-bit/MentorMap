@@ -31,7 +31,7 @@ export function LandingAndAuth() {
 
   if (authMode === 'landing') {
     return (
-      <div className="min-h-[100dvh] flex flex-col max-w-[1120px] mx-auto px-4 sm:px-8 py-5">
+      <div className="min-h-[100dvh] flex flex-col max-w-[1120px] mx-auto px-4 sm:px-8 py-5 page-enter">
         <header className="flex items-center justify-between px-4 py-2.5 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm">
           <div className="flex items-center gap-2 font-display font-bold text-lg">
             <span className="w-9 h-9 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center">
@@ -116,7 +116,7 @@ export function LandingAndAuth() {
 
   if (authMode === 'forgot') {
     return (
-      <div className="min-h-[100dvh] grid place-items-center p-4">
+      <div className="min-h-[100dvh] grid place-items-center p-4 page-enter">
         <Card className="w-full max-w-md p-6">
           <div className="flex items-center gap-2 font-display font-bold text-lg mb-4">
             <span className="w-9 h-9 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center">
@@ -176,7 +176,7 @@ export function LandingAndAuth() {
 
   if (authMode === 'first_signin') {
     return (
-      <div className="min-h-[100dvh] grid place-items-center p-4">
+      <div className="min-h-[100dvh] grid place-items-center p-4 page-enter">
         <Card className="w-full max-w-md p-6">
           <div className="inline-flex px-2.5 py-0.5 rounded-full bg-[var(--coral)] text-[#13171A] text-xs font-semibold mb-3">
             First sign-in
@@ -212,7 +212,7 @@ export function LandingAndAuth() {
   }
 
   return (
-    <div className="min-h-[100dvh] grid place-items-center p-4">
+    <div className="min-h-[100dvh] grid place-items-center p-4 page-enter">
       <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-8 items-center">
         <div className="hidden lg:block">
           <div className="flex items-center gap-2 font-display font-bold text-xl mb-6">
@@ -306,7 +306,7 @@ export function LandingAndAuth() {
                 Forgot password?
               </button>
             </div>
-            <Button type="submit" disabled={submitting} className="w-full">
+            <Button type="submit" loading={submitting} className="w-full">
               {submitting ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>

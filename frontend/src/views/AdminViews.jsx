@@ -39,9 +39,10 @@ import { MilestoneReviewBlock } from './MentorAndHodViews.jsx';
 import { ResourcesView } from './StudentViews.jsx';
 
 export function AdminOverview() {
-  const { workspace, go, exportCsv, say } = useApp();
+  const { workspace, go, exportCsv, setActivityOpen, say } = useApp();
   const [ov, setOv] = useState(null);
   const [err, setErr] = useState(false);
+  const [chartCount, setChartCount] = useState(8);
   const [purgeRunning, setPurgeRunning] = useState(false);
   const [purgeResult, setPurgeResult] = useState(null);
   const [purgeOpen, setPurgeOpen] = useState(false);
@@ -63,7 +64,7 @@ export function AdminOverview() {
   if (!ov) {
     return (
       <>
-        <PageHeader title="Portal Overview" />
+        <PageHeader title={<>Portal<br className="hidden md:inline" /> Overview</>} />
         {err ? (
           <Card>
             <EmptyState
@@ -74,7 +75,10 @@ export function AdminOverview() {
             />
           </Card>
         ) : (
-          <Card className="py-10 text-center text-sm text-[var(--mut)]">Loading overview…</Card>
+          <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4">
+            <Card className="h-64 flex items-center justify-center text-sm text-[var(--mut)]">Loading overview…</Card>
+            <Card className="h-64 flex items-center justify-center text-sm text-[var(--mut)]">Loading teams…</Card>
+          </div>
         )}
       </>
     );
@@ -82,21 +86,52 @@ export function AdminOverview() {
 
   const submitted = workspace.teams.filter((x) => x.submission && ['Submitted', 'Accepted'].includes(x.submission.status)).length;
   const subRate = workspace.teams.length ? Math.round((submitted / workspace.teams.length) * 100) : 0;
+  const avgProg = workspace.teams.length
+    ? Math.round(workspace.teams.reduce((a, t) => a + Number(t.progress || 0), 0) / workspace.teams.length)
+    : 0;
   const atRiskCount = ov.at_risk_count ?? (Array.isArray(ov.at_risk_teams) ? ov.at_risk_teams.length : Number(ov.at_risk_teams || 0));
-  const atRiskTeams = workspace.teams.filter(isAtRisk);
-  const dist = workspace.milestones.map((m) => {
+  const dist = workspace.milestones.map((m, i) => {
     const n = workspace.teams.filter((x) => x.milestone === m.name).length;
-    return { name: m.name, weight: m.weight, n, pct: workspace.teams.length ? Math.round((n / workspace.teams.length) * 100) : 0 };
+    return {
+      name: m.name,
+      weight: m.weight,
+      n,
+      pct: workspace.teams.length ? Math.round((n / workspace.teams.length) * 100) : 0,
+      color: ['#5BA8F0', '#A8D83A', '#F47F5E', '#13171A'][i % 4],
+    };
   });
 
   const ticketStatuses = [...new Set(workspace.tickets.map((t) => t.status))];
-  const shownTeams = workspace.teams.slice(0, 6);
-  const resetRequests = workspace.auditLogs.filter((l) => l.action === 'password_reset_requested').slice(0, 5);
+  const hotTeams = workspace.teams.slice(0, 6);
+  const chartTeams = workspace.teams.slice(0, chartCount);
+
+  // Build smooth Solvik SVG curve for team progress
+  const W = 680;
+  const H = 175;
+  const padL = 36;
+  const padR = 14;
+  const padT = 14;
+  const padB = 26;
+  const pts = chartTeams.map((t, i) => {
+    const x = chartTeams.length > 1 ? padL + (i * (W - padL - padR)) / (chartTeams.length - 1) : padL;
+    const y = H - padB - (Math.min(100, Math.max(0, Number(t.progress || 0))) / 100) * (H - padT - padB);
+    return [x, y];
+  });
+  let curvePath = '';
+  if (pts.length) {
+    curvePath = `M${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1];
+      const [bx, by] = pts[i];
+      const mx = (ax + bx) / 2;
+      curvePath += ` C${mx} ${ay} ${mx} ${by} ${bx} ${by}`;
+    }
+  }
 
   return (
     <>
       <PageHeader
-        title="Portal Overview"
+        title={<>Portal<br className="hidden md:inline" /> Overview</>}
         stats={
           <>
             <StatCard icon={Users} value={Number(ov.total_students).toLocaleString()} label="Total students" />
@@ -117,158 +152,258 @@ export function AdminOverview() {
         }
       />
 
-      {/* Balanced 2-Column Bento Grid (no giant empty column!) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      {/* Top Row: Solvik .g-ov (1.55fr left + 1fr dark hot-cards right) */}
+      <div className="grid grid-cols-1 xl:grid-cols-[1.55fr_1fr] gap-4 items-start">
         <div className="space-y-4">
+          {/* Progress Curve Card */}
           <Card className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-semibold text-base">Progress by team</h2>
-              <span className="text-xs text-[var(--mut)]">Showing {shownTeams.length} of {workspace.teams.length}</span>
-            </div>
-            <div className="space-y-2.5">
-              {shownTeams.map((t) => (
-                <div key={t.id} className="grid grid-cols-[minmax(0,160px)_1fr_42px] items-center gap-3 text-xs">
-                  <span className="truncate font-medium" title={t.name}>{t.name}</span>
-                  <div className="h-2.5 rounded-full bg-[var(--track)] overflow-hidden">
-                    <div className="h-full bg-[var(--lime-deep)]" style={{ width: `${t.progress}%` }} />
-                  </div>
-                  <b className="text-right tabular-nums">{t.progress}%</b>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h2 className="text-base font-medium">Team Progress</h2>
+              <div className="flex items-center gap-2">
+                <div className="flex p-1 rounded-full bg-[var(--track)]">
+                  {[6, 8, 12].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setChartCount(n)}
+                      className={cn(
+                        'px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition',
+                        chartCount === n ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs' : 'text-[var(--mut)]',
+                      )}
+                    >
+                      {n}T
+                    </button>
+                  ))}
                 </div>
-              ))}
-            </div>
-            {workspace.teams.length > shownTeams.length && (
-              <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]">
-                <span className="text-xs text-[var(--mut)]">+{workspace.teams.length - shownTeams.length} more teams</span>
-                <Button size="sm" variant="secondary" onClick={() => go('adm_teams')}>View all teams</Button>
+                <button
+                  type="button"
+                  onClick={() => go('adm_monitoring')}
+                  aria-label="Open monitoring"
+                  className="w-9 h-9 rounded-full border border-[var(--border)] grid place-items-center hover:bg-[var(--track)] cursor-pointer"
+                >
+                  ↗
+                </button>
               </div>
-            )}
-          </Card>
+            </div>
 
-          <Card className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-semibold text-base">Teams by milestone</h2>
-              <span className="text-xs text-[var(--mut)]">{atRiskCount} at risk · {ov.overdue_tasks} overdue tasks</span>
+            <div className="text-3xl md:text-4xl font-medium tabular-nums leading-none">
+              {avgProg}% <small className="text-xs text-[var(--mut)] font-normal ml-1">average progress across {ov.total_teams} teams</small>
             </div>
-            <div className="flex gap-1 h-7 rounded-xl overflow-hidden">
-              {dist.map((m, i) => (
-                <div
-                  key={m.name}
-                  style={{
-                    flex: Math.max(m.pct, 4),
-                    backgroundColor: ['#5BA8F0', '#A8D83A', '#F47F5E', '#24292C'][i % 4],
-                  }}
-                  title={`${m.name}: ${m.n} teams (${m.pct}%)`}
-                />
-              ))}
-            </div>
-            <div className="space-y-1.5 text-sm">
-              {dist.map((m) => (
-                <div key={m.name} className="flex items-center justify-between">
-                  <span className="text-[var(--mut)]">{m.name} ({m.weight}%)</span>
-                  <b className="tabular-nums">{m.n} teams · {m.pct}%</b>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
 
-        <div className="space-y-4">
-          <Card className="space-y-3">
-            <h2 className="font-semibold text-base">Tickets by status</h2>
-            {ticketStatuses.length === 0 ? (
-              <EmptyState icon={Inbox} title="No tickets yet" description="Support tickets raised by teams will be summarized here." />
-            ) : (
-              <div className="space-y-2">
-                {ticketStatuses.map((s) => {
-                  const cnt = workspace.tickets.filter((t) => t.status === s).length;
-                  const pct = workspace.tickets.length ? (cnt / workspace.tickets.length) * 100 : 0;
+            {pts.length > 0 && (
+              <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="Team progress chart">
+                <defs>
+                  <linearGradient id="mdcpChartGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#F47F5E" stopOpacity="0.28" />
+                    <stop offset="100%" stopColor="#F47F5E" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                {[0, 50, 100].map((v) => {
+                  const y = H - padB - (v / 100) * (H - padT - padB);
                   return (
-                    <div key={s} className="grid grid-cols-[110px_1fr_36px] items-center gap-3 text-xs">
-                      <span className="truncate font-medium">{s}</span>
-                      <div className="h-2.5 rounded-full bg-[var(--track)] overflow-hidden">
-                        <div className="h-full bg-[var(--lime-deep)]" style={{ width: `${pct}%` }} />
-                      </div>
-                      <b className="text-right tabular-nums">{cnt}</b>
-                    </div>
+                    <g key={v}>
+                      <line x1={padL} x2={W - padR} y1={y} y2={y} stroke="currentColor" opacity="0.14" strokeDasharray="3 4" />
+                      <text x="0" y={y + 4} fontSize="11" fill="currentColor" opacity="0.65">{v}%</text>
+                    </g>
                   );
                 })}
-              </div>
+                <path d={`${curvePath} L${pts[pts.length - 1][0]} ${H - padB} L${pts[0][0]} ${H - padB} Z`} fill="url(#mdcpChartGrad)" />
+                <path d={curvePath} fill="none" stroke="#F47F5E" strokeWidth="3" strokeLinecap="round" />
+                {chartTeams.map((t, i) => (
+                  <text key={t.id} x={pts[i][0]} y={H - 6} fontSize="11" textAnchor="middle" fill="currentColor" opacity="0.7">
+                    {t.id}
+                  </text>
+                ))}
+              </svg>
             )}
           </Card>
 
-          <Card className="space-y-2.5">
-            <h2 className="font-semibold text-base">Departments</h2>
-            {workspace.departments.map((d) => (
-              <div key={d.id} className="flex items-center gap-3 py-1.5 border-b last:border-0 border-[var(--border)]">
-                <Avatar label={d.id.slice(0, 4).toUpperCase()} title={d.name} className="w-11 h-11 text-[11px]" />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 text-sm">
-                    <b className="truncate">{d.name}</b>
-                    <span className="text-xs text-[var(--mut)] shrink-0 tabular-nums">{d.teams} teams</span>
+          {/* .sub2: Sage Ring Card + Stage Mix Card */}
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_1.25fr] gap-4">
+            <Card className="qcard-surface flex flex-col items-center text-center justify-between gap-4">
+              <div className="w-full flex items-center justify-between">
+                <h2 className="text-base font-medium">Portal health</h2>
+              </div>
+              <div
+                className="w-[152px] h-[152px] rounded-full grid place-items-center"
+                style={{ background: `conic-gradient(var(--lime-deep) ${Math.max(avgProg, subRate)}%, var(--track) 0)` }}
+              >
+                <div className="w-[122px] h-[122px] rounded-full bg-[var(--qb)] grid place-items-center">
+                  <div>
+                    <b className="text-3xl font-medium tabular-nums block leading-none">{avgProg}%</b>
+                    <span className="text-xs text-[var(--mut)]">avg progress</span>
                   </div>
-                  <div className="text-xs text-[var(--mut)] truncate">Head: {d.head}</div>
                 </div>
               </div>
-            ))}
-          </Card>
+              <div className="w-full flex justify-around text-xs">
+                <div><span className="text-[var(--mut)] block">Teams</span><b className="text-sm tabular-nums">{ov.total_teams}</b></div>
+                <div><span className="text-[var(--mut)] block">At risk</span><b className="text-sm tabular-nums">{atRiskCount}</b></div>
+                <div><span className="text-[var(--mut)] block">Overdue</span><b className="text-sm tabular-nums">{ov.overdue_tasks}</b></div>
+              </div>
+            </Card>
 
-          <Card className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-semibold text-base">At-risk teams</h2>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--coral)] text-[#13171A]">{atRiskTeams.length}</span>
-            </div>
-            {atRiskTeams.length === 0 ? (
-              <EmptyState icon={Shield} title="No teams flagged at risk" />
-            ) : (
-              <div className="divide-y divide-[var(--border)] max-h-64 overflow-y-auto pr-1">
-                {atRiskTeams.slice(0, 8).map((t) => (
-                  <div key={t.id} className="flex items-center justify-between gap-2 py-2">
-                    <div className="min-w-0">
-                      <b className="text-sm block truncate">{t.id} · {t.name}</b>
-                      <div className="text-xs text-[var(--mut)] truncate">
-                        {atRiskReasons(t).join(' · ') || `${t.milestone} · ${t.progress}%`}
-                      </div>
-                    </div>
-                    <StatusPill status="At risk" />
+            <Card className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-medium">Teams by milestone</h2>
+                <button
+                  type="button"
+                  onClick={() => go('adm_monitoring')}
+                  aria-label="Open monitoring"
+                  className="w-9 h-9 rounded-full border border-[var(--border)] grid place-items-center hover:bg-[var(--track)] cursor-pointer"
+                >
+                  ↗
+                </button>
+              </div>
+              <div className="text-2xl font-medium tabular-nums">
+                {ov.total_teams} <small className="text-xs text-[var(--mut)] font-normal">teams across {dist.length} stages</small>
+              </div>
+              <div className="flex gap-1 h-10 my-2">
+                {dist.map((m) => (
+                  <div
+                    key={m.name}
+                    style={{ flex: Math.max(m.n, 0.3), backgroundColor: m.color }}
+                    className="rounded-xl"
+                    title={`${m.name}: ${m.n}`}
+                  />
+                ))}
+              </div>
+              <div className="divide-y divide-[var(--border)] text-xs">
+                {dist.map((m) => (
+                  <div key={m.name} className="grid grid-cols-[14px_1fr_42px_38px] items-center gap-2 py-2">
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: m.color }} />
+                    <span className="truncate">{m.name}</span>
+                    <b className="text-right tabular-nums">{m.n}</b>
+                    <span className="text-right text-[var(--mut)] tabular-nums">{m.pct}%</span>
                   </div>
                 ))}
               </div>
-            )}
-            {atRiskTeams.length > 8 && (
-              <Button size="sm" variant="secondary" onClick={() => go('adm_monitoring')}>
-                View all {atRiskTeams.length} at-risk teams
-              </Button>
-            )}
-          </Card>
-
-          <Card className="space-y-2.5">
-            <h2 className="font-semibold text-base">Reset a user&apos;s password</h2>
-            <p className="text-xs text-[var(--mut)]">
-              Issue a temporary password for any student, mentor, or department head account.
-              {resetRequests.length > 0 ? ` (${resetRequests.length} recent reset request(s) in audit log.)` : ''}
-            </p>
-            <div>
-              <Button size="sm" onClick={() => go('adm_users')}>Open Users &amp; passwords</Button>
-            </div>
-          </Card>
-
-          <Card className="space-y-2.5">
-            <h2 className="font-semibold text-base">Clean up demo data</h2>
-            <p className="text-xs text-[var(--mut)]">
-              Removes demo announcements, resources, notifications, and audit entries. Real college data is never touched.
-            </p>
-            {purgeResult && (
-              <div className="text-xs font-medium">
-                Demo items removed: <b>{purgeResult.total_deleted}</b>
-              </div>
-            )}
-            <div>
-              <Button size="sm" variant="danger" disabled={purgeRunning} onClick={() => setPurgeOpen(true)}>
-                {purgeRunning ? 'Cleaning up…' : 'Clean up demo data'}
-              </Button>
-            </div>
-          </Card>
+            </Card>
+          </div>
         </div>
+
+        {/* Right Column: Hot / Active Teams in Solvik Dark Cards */}
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-medium">Teams snapshot</h2>
+            <Button size="sm" variant="secondary" onClick={() => go('adm_teams')}>View all</Button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {hotTeams.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => go('adm_teams')}
+                className="dcard text-left cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs opacity-85">
+                  <span>{t.id} · {t.dept}</span>
+                  <StatusPill status={t.status} />
+                </div>
+                <h3 className="text-lg font-medium mt-2.5 leading-snug line-clamp-2">{t.name}</h3>
+                <div className="text-xs opacity-75 mt-1 truncate">{t.milestone}</div>
+                <div className="mt-auto pt-3 flex items-end justify-between">
+                  <div>
+                    <b className="text-xl font-medium tabular-nums block leading-none">{t.progress}%</b>
+                    <span className="text-[11px] opacity-80">progress</span>
+                  </div>
+                  <Avatar label={t.dept.slice(0, 3).toUpperCase()} />
+                </div>
+              </button>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      {/* Bottom Row: Solvik .g3 (Departments Leaderboard + Action Ops + Recent Activity) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4 items-start">
+        <Card className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-medium">Departments</h2>
+            <span className="text-xs text-[var(--mut)]">{workspace.departments.length} total</span>
+          </div>
+          {workspace.departments.map((d, i) => {
+            const pct = ov.total_teams ? Math.min(100, Math.round((d.teams / ov.total_teams) * 100)) : 0;
+            return (
+              <div
+                key={d.id}
+                className={cn(
+                  'grid grid-cols-[16px_40px_minmax(0,1fr)] items-center gap-2.5 p-2 rounded-2xl',
+                  i === 0 && 'bg-[var(--surface-muted)]',
+                )}
+              >
+                <span className="text-xs text-[var(--mut)] tabular-nums">{i + 1}</span>
+                <Avatar label={d.id.slice(0, 4).toUpperCase()} title={d.name} />
+                <div className="min-w-0">
+                  <div className="flex justify-between gap-2 text-sm font-medium">
+                    <span className="truncate">{d.name}</span>
+                    <span className="shrink-0 tabular-nums">{d.teams}</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[var(--track)] overflow-hidden my-1">
+                    <div className="h-full bar-grow" style={{ width: `${pct}%`, backgroundColor: i === 0 ? 'var(--coral)' : 'var(--ink)' }} />
+                  </div>
+                  <span className="text-xs text-[var(--mut)] block truncate">Head: {d.head}</span>
+                </div>
+              </div>
+            );
+          })}
+        </Card>
+
+        <Card className="space-y-3">
+          <h2 className="text-base font-medium">Tickets &amp; Portal Ops</h2>
+          {ticketStatuses.length === 0 ? (
+            <EmptyState icon={Inbox} title="No tickets yet" description="Support tickets will appear here." />
+          ) : (
+            <div className="space-y-2">
+              {ticketStatuses.map((s) => (
+                <div key={s} className="flex items-center justify-between text-sm">
+                  <span>{s}</span>
+                  <b className="tabular-nums">{workspace.tickets.filter((t) => t.status === s).length}</b>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="pt-2 border-t border-[var(--border)] space-y-2">
+            <div className="text-xs text-[var(--mut)]">Quick admin actions</div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => go('adm_users')}>Users &amp; passwords</Button>
+              <Button size="sm" variant="danger" disabled={purgeRunning} onClick={() => setPurgeOpen(true)}>
+                {purgeRunning ? 'Cleaning…' : 'Clean up demo'}
+              </Button>
+            </div>
+            {purgeResult && (
+              <div className="text-xs text-[var(--mut)]">Removed {purgeResult.total_deleted} demo item(s).</div>
+            )}
+          </div>
+        </Card>
+
+        <Card className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-medium">Recent activity</h2>
+            <button
+              type="button"
+              onClick={() => setActivityOpen(true)}
+              aria-label="Open activity"
+              className="w-9 h-9 rounded-full border border-[var(--border)] grid place-items-center hover:bg-[var(--track)] cursor-pointer"
+            >
+              ↗
+            </button>
+          </div>
+          {workspace.auditLogs.length === 0 ? (
+            <EmptyState icon={Inbox} title="No recent activity" />
+          ) : (
+            <div className="divide-y divide-[var(--border)]">
+              {workspace.auditLogs.slice(0, 5).map((l, idx) => (
+                <div key={idx} className="flex items-start gap-2.5 py-2 text-xs">
+                  <Avatar label={l.actor?.slice(0, 2).toUpperCase() || 'SY'} className="w-8 h-8 text-[10px]" />
+                  <div className="min-w-0">
+                    <div><b>{l.actor}</b> {l.action}</div>
+                    <div className="text-[var(--mut)] truncate">{l.summary}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
       </div>
 
       <Modal
