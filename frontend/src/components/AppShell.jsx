@@ -277,7 +277,7 @@ export function AppShell({ children }) {
       </aside>
 
       {/* Sticky Top Header */}
-      <header className="sticky top-2 z-40 flex items-center justify-between gap-2 px-3 py-2 rounded-full bg-[var(--glass-bg-strong)] backdrop-blur-md border border-[var(--border)] shadow-sm mb-5">
+      <header className="sticky top-2 z-40 flex items-center justify-between gap-3 px-3.5 py-2 rounded-3xl lg:rounded-full bg-[var(--glass-bg-strong)] backdrop-blur-md border border-[var(--border)] shadow-sm mb-5">
         <button
           type="button"
           onClick={() => go(nav.primary[0]?.id || 'home')}
@@ -290,7 +290,7 @@ export function AppShell({ children }) {
         </button>
 
         {/* Desktop Single-Row Navigation */}
-        <nav aria-label="Main navigation" className="hidden md:flex items-center gap-1 min-w-0">
+        <nav aria-label="Main navigation" className="hidden md:flex flex-1 min-w-0 flex-wrap items-center justify-center gap-1">
           {nav.primary.map((item) => {
             const active = isNavActive(item.id);
             return (
@@ -299,7 +299,7 @@ export function AppShell({ children }) {
                 type="button"
                 onClick={() => go(item.id)}
                 className={cn(
-                  'px-3.5 py-2 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer',
+                  'px-3 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer shrink-0',
                   active
                     ? 'bg-[var(--ink)] text-[var(--on)] shadow-xs'
                     : 'text-[var(--ink)] hover:bg-[var(--track)]',
@@ -315,7 +315,7 @@ export function AppShell({ children }) {
                 <button
                   type="button"
                   className={cn(
-                    'inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer',
+                    'inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer shrink-0',
                     ADMIN_MORE_ROUTES.has(route) || (user?.role === 'mentor' && ['mentor_submissions', 'uploads'].includes(route))
                       ? 'bg-[var(--ink)] text-[var(--on)] shadow-xs'
                       : 'text-[var(--ink)] hover:bg-[var(--track)]',

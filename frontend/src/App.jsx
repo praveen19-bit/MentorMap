@@ -1,5 +1,35 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext.jsx';
+
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-[100dvh] grid place-items-center p-4">
+          <div className="glass-card rounded-3xl p-6 max-w-md w-full text-center space-y-3">
+            <h1 className="text-xl font-semibold">Something went wrong</h1>
+            <p className="text-xs text-[var(--mut)]">{this.state.error.message || 'Unexpected render error'}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 rounded-full bg-[var(--lime)] text-[#13171A] text-sm font-semibold cursor-pointer"
+            >
+              Reload page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 import { AppShell } from './components/AppShell.jsx';
 import { Toast } from './components/ui.jsx';
 import { LandingAndAuth } from './views/LandingAndAuth.jsx';
@@ -97,8 +127,10 @@ function RootContent() {
 
 export default function App() {
   return (
-    <AppProvider>
-      <RootContent />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <RootContent />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

@@ -42,6 +42,9 @@ export function AdminOverview() {
   const { workspace, go, exportCsv, say } = useApp();
   const [ov, setOv] = useState(null);
   const [err, setErr] = useState(false);
+  const [purgeRunning, setPurgeRunning] = useState(false);
+  const [purgeResult, setPurgeResult] = useState(null);
+  const [purgeOpen, setPurgeOpen] = useState(false);
 
   const load = () => {
     setErr(false);
@@ -88,9 +91,6 @@ export function AdminOverview() {
 
   const ticketStatuses = [...new Set(workspace.tickets.map((t) => t.status))];
   const shownTeams = workspace.teams.slice(0, 6);
-  const [purgeRunning, setPurgeRunning] = useState(false);
-  const [purgeResult, setPurgeResult] = useState(null);
-  const [purgeOpen, setPurgeOpen] = useState(false);
   const resetRequests = workspace.auditLogs.filter((l) => l.action === 'password_reset_requested').slice(0, 5);
 
   return (
