@@ -167,7 +167,7 @@ export function AppShell({ children }) {
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
   return (
-    <div className="min-h-[100dvh] flex flex-col max-w-[1360px] mx-auto px-3.5 sm:px-7 md:pl-[112px] pt-4 sm:pt-5 pb-24 md:pb-10">
+    <div className="min-h-[100dvh] flex flex-col w-full px-3.5 sm:px-6 md:pl-[104px] md:pr-7 pt-4 sm:pt-5 pb-24 md:pb-10">
       {/* Desktop Left Floating Quick-Actions Rail (Solvik exact position: left 20px, top 150px) */}
       <aside
         aria-label="Quick actions"

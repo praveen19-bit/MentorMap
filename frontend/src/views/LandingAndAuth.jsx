@@ -31,7 +31,7 @@ export function LandingAndAuth() {
 
   if (authMode === 'landing') {
     return (
-      <div className="min-h-[100dvh] flex flex-col max-w-[1120px] mx-auto px-4 sm:px-8 py-5 page-enter">
+      <div className="min-h-[100dvh] flex flex-col w-full px-4 sm:px-8 lg:px-14 py-5 page-enter">
         <header className="flex items-center justify-between px-4 py-2.5 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm">
           <div className="flex items-center gap-2 font-display font-bold text-lg">
             <span className="w-9 h-9 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center">

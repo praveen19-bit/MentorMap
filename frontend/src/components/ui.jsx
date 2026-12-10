@@ -42,10 +42,9 @@ export function Button({ variant = 'primary', size = 'md', loading = false, clas
 export function Card({ className, children, ...props }) {
   return (
     <motion.section
-      initial={{ opacity: 0, y: 10 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.08 }}
-      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       className={cn(
         'glass-card relative rounded-3xl p-4 md:p-5 min-w-0 transition-shadow',
         className,

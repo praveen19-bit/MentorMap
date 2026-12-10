@@ -964,6 +964,9 @@ export function AdminMentorsDepts() {
 
 export function AdminTeams() {
   const { workspace, hydrateWorkspace, myMentor, say } = useApp();
+  const [q, setQ] = useState('');
+  const [deptFilter, setDeptFilter] = useState('All');
+  const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTeam, setEditTeam] = useState(null);
   const [eMentor, setEMentor] = useState('');
@@ -977,6 +980,16 @@ export function AdminTeams() {
   const [stuQ, setStuQ] = useState('');
   const [selected, setSelected] = useState([]);
 
+  const filteredTeams = workspace.teams.filter(
+    (t) =>
+      (deptFilter === 'All' || t.dept === deptFilter) &&
+      (!q.trim() || `${t.id} ${t.name} ${t.milestone} ${myMentor(t)?.name || ''}`.toLowerCase().includes(q.trim().toLowerCase())),
+  );
+  const per = 15;
+  const pages = Math.max(1, Math.ceil(filteredTeams.length / per));
+  const pg = Math.min(page, pages);
+  const shownTeams = filteredTeams.slice((pg - 1) * per, pg * per);
+
   const freeStudents = workspace.students.filter((s) => !s.teamId);
   const filteredFree = (
     stuQ.trim()
@@ -988,9 +1001,27 @@ export function AdminTeams() {
     <>
       <PageHeader
         title="Teams Management"
-        stats={<StatCard icon={Folder} value={workspace.teams.length} label="Teams" />}
+        stats={<StatCard icon={Folder} value={filteredTeams.length} label="Teams" />}
         actions={<Button onClick={() => setCreateOpen(true)}><Plus className="w-4 h-4" /> Create team</Button>}
       />
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <div className="flex items-center gap-2 px-3.5 min-h-[44px] rounded-full bg-[var(--surface)] border border-[var(--border)] flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[var(--mut)]" />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => { setQ(e.target.value); setPage(1); }}
+            placeholder="Search team ID, name, mentor, or milestone…"
+            className="w-full bg-transparent outline-none text-base md:text-sm"
+          />
+        </div>
+        <FilterMenu
+          label="Dept"
+          value={deptFilter}
+          options={['All', ...workspace.departments.map((d) => d.id)]}
+          onSelect={(v) => { setDeptFilter(v); setPage(1); }}
+        />
+      </div>
       <Card>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left min-w-[600px]">
@@ -1006,33 +1037,46 @@ export function AdminTeams() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {workspace.teams.map((t) => (
-                <tr key={t.id}>
-                  <td className="py-2.5 pr-3 font-semibold">{t.id} · {t.name}</td>
-                  <td className="py-2.5 pr-3">{t.dept}</td>
-                  <td className="py-2.5 pr-3">{myMentor(t)?.name || '—'}</td>
-                  <td className="py-2.5 pr-3">{t.milestone}</td>
-                  <td className="py-2.5 pr-3 tabular-nums">{t.progress}%</td>
-                  <td className="py-2.5 pr-3"><StatusPill status={t.status} /></td>
-                  <td className="py-2.5 text-right">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setEditTeam(t);
-                        setEMentor(t.mentorId || '');
-                        setEProb(t.problemId || '');
-                        setEWa(t.whatsapp || '');
-                        setEGh(t.github || '');
-                      }}
-                    >
-                      Edit
-                    </Button>
-                  </td>
+              {shownTeams.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-xs text-[var(--mut)]">No teams match.</td>
                 </tr>
-              ))}
+              ) : (
+                shownTeams.map((t) => (
+                  <tr key={t.id}>
+                    <td className="py-2.5 pr-3 font-semibold">{t.id} · {t.name}</td>
+                    <td className="py-2.5 pr-3">{t.dept}</td>
+                    <td className="py-2.5 pr-3">{myMentor(t)?.name || '—'}</td>
+                    <td className="py-2.5 pr-3">{t.milestone}</td>
+                    <td className="py-2.5 pr-3 tabular-nums">{t.progress}%</td>
+                    <td className="py-2.5 pr-3"><StatusPill status={t.status} /></td>
+                    <td className="py-2.5 text-right">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setEditTeam(t);
+                          setEMentor(t.mentorId || '');
+                          setEProb(t.problemId || '');
+                          setEWa(t.whatsapp || '');
+                          setEGh(t.github || '');
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
+        </div>
+        <div className="flex items-center justify-between gap-2 pt-3 mt-3 border-t border-[var(--border)]">
+          <span className="text-xs text-[var(--mut)] tabular-nums">Page {pg} of {pages} · {filteredTeams.length} teams</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" disabled={pg <= 1} onClick={() => setPage(pg - 1)}>Prev</Button>
+            <Button size="sm" variant="secondary" disabled={pg >= pages} onClick={() => setPage(pg + 1)}>Next</Button>
+          </div>
         </div>
       </Card>
 
@@ -1500,6 +1544,12 @@ export function UploadsView() {
 
 export function AdminSubmissions() {
   const { workspace, exportCsv } = useApp();
+  const [page, setPage] = useState(1);
+  const per = 15;
+  const pages = Math.max(1, Math.ceil(workspace.teams.length / per));
+  const pg = Math.min(page, pages);
+  const shown = workspace.teams.slice((pg - 1) * per, pg * per);
+
   return (
     <>
       <PageHeader
@@ -1521,7 +1571,7 @@ export function AdminSubmissions() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {workspace.teams.map((t) => (
+              {shown.map((t) => (
                 <tr key={t.id}>
                   <td className="py-2.5 pr-3 font-semibold">{t.id} · {t.name}</td>
                   <td className="py-2.5 pr-3">{t.submission?.source ? 'Yes' : 'No'}</td>
@@ -1533,6 +1583,13 @@ export function AdminSubmissions() {
               ))}
             </tbody>
           </table>
+        </div>
+        <div className="flex items-center justify-between gap-2 pt-3 mt-3 border-t border-[var(--border)]">
+          <span className="text-xs text-[var(--mut)] tabular-nums">Page {pg} of {pages} · {workspace.teams.length} teams</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" disabled={pg <= 1} onClick={() => setPage(pg - 1)}>Prev</Button>
+            <Button size="sm" variant="secondary" disabled={pg >= pages} onClick={() => setPage(pg + 1)}>Next</Button>
+          </div>
         </div>
       </Card>
     </>
