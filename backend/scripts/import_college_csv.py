@@ -183,7 +183,8 @@ def main(target_store=None) -> None:
                 "dept": dept,
                 "must_change_password": True,
                 "is_active": True,
-                "password_hash": _seed_hash(stu_id.upper()),
+                "current_password": stu_name,
+                "password_hash": _seed_hash(stu_name),
             }
         )
 
@@ -246,6 +247,7 @@ def main(target_store=None) -> None:
                 "dept": primary_dept,
                 "must_change_password": True,
                 "is_active": True,
+                "current_password": m_obj["name"],
                 "password_hash": _seed_hash(m_obj["name"]),
             }
         )
@@ -273,6 +275,7 @@ def main(target_store=None) -> None:
                 "dept": d["id"],
                 "must_change_password": True,
                 "is_active": True,
+                "current_password": d["id"],
                 "password_hash": _seed_hash(d["id"]),
             }
         )
@@ -286,6 +289,7 @@ def main(target_store=None) -> None:
             "dept": "All",
             "must_change_password": True,
             "is_active": True,
+            "current_password": "admin@321",
             "password_hash": _seed_hash("admin@321"),
         }
     )

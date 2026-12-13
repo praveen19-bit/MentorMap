@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from ..config import settings
@@ -33,7 +33,7 @@ def issue_reset_token(store: Any, user: dict[str, Any]) -> str:
         if rec.get("user_id") == user_id:
             del store.password_reset_tokens[key]
     token = secrets.token_urlsafe(32)
-    expires_at = datetime.now(UTC) + timedelta(
+    expires_at = datetime.now(timezone.utc) + timedelta(
         minutes=int(settings.password_reset_token_expire_minutes or 60)
     )
     store.password_reset_tokens[_hash_token(token)] = {
@@ -62,7 +62,7 @@ def consume_reset_token(store: Any, token: str) -> Optional[dict[str, Any]]:
     except ValueError:
         return None
     if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=UTC)
-    if datetime.now(UTC) > expires_at:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) > expires_at:
         return None
     return store.users_by_id.get(rec.get("user_id"))

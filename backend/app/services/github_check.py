@@ -21,7 +21,7 @@ repo that simply does not check out:
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -50,7 +50,7 @@ def parse_github_repo_url(url: str) -> tuple[str, str]:
 def check_github_repo(url: str) -> dict[str, Any]:
     """Check ``url`` against the public GitHub API. Never raises for
     API/network outcomes — those are reported in the result dict."""
-    checked_at = datetime.now(UTC).isoformat()
+    checked_at = datetime.now(timezone.utc).isoformat()
     try:
         owner, repo = parse_github_repo_url(url)
     except ValueError as e:

@@ -20,6 +20,7 @@ from ..security import (
     require_role,
     revoke_all_tokens_for_user,
     validate_portal_settings,
+    verify_password,
     visible_team_ids,
 )
 from ..services import storage
@@ -64,9 +65,50 @@ class AdminUserCreate(BaseModel):
     role: Literal["mentor", "department_head", "admin", "student"]
     dept: str = ""
     id: Optional[str] = None
+    password: Optional[str] = None
 
 
-def _public_admin_user(user: dict[str, Any]) -> dict[str, Any]:
+class AdminSetPasswordRequest(BaseModel):
+    new_password: str = Field(..., min_length=1)
+    require_change: bool = False
+
+
+def _resolve_current_password(user: dict[str, Any]) -> Optional[str]:
+    """Return the recorded plaintext password for ``user`` if known, or
+    match against known initial/seeded defaults once and cache it."""
+    if user.get("current_password") is not None:
+        return user["current_password"]
+    p_hash = user.get("password_hash")
+    if not p_hash:
+        return None
+    role = user.get("role")
+    role_defaults = {
+        "student": ["Student@123"],
+        "mentor": ["Mentor@123"],
+        "department_head": ["Hod@123"],
+        "admin": ["Admin@123", "admin@321"],
+    }.get(role, [])
+    raw_candidates = [
+        user.get("name"),
+        user.get("id"),
+        (user.get("id") or "").upper(),
+        user.get("dept"),
+        *role_defaults,
+    ]
+    seen: set[str] = set()
+    for cand in raw_candidates:
+        if not cand or not isinstance(cand, str):
+            continue
+        if cand in seen:
+            continue
+        seen.add(cand)
+        if verify_password(cand, p_hash):
+            user["current_password"] = cand
+            return cand
+    return None
+
+
+def _public_admin_user(user: dict[str, Any], *, resolve_password: bool = False) -> dict[str, Any]:
     return {
         "id": user["id"],
         "name": user["name"],
@@ -75,6 +117,7 @@ def _public_admin_user(user: dict[str, Any]) -> dict[str, Any]:
         "dept": user.get("dept", ""),
         "must_change_password": user.get("must_change_password", False),
         "is_active": user.get("is_active", True),
+        "current_password": _resolve_current_password(user) if resolve_password else user.get("current_password"),
     }
 
 
@@ -198,13 +241,21 @@ def update_settings(
 @router.get("/admin/users")
 def list_admin_users(
     q: str = "",
+    role: str = "All",
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     current_user: dict[str, Any] = Depends(require_role("admin")),
 ) -> dict[str, Any]:
-    items = [_public_admin_user(u) for u in store.users_by_id.values()]
-    items = apply_search(items, q, ["id", "name", "email", "role", "dept"])
-    return paginate(items, page, page_size)
+    users = list(store.users_by_id.values())
+    if role and role != "All":
+        users = [u for u in users if u.get("role") == role]
+    users = apply_search(users, q, ["id", "name", "email", "role", "dept"])
+    paged = paginate(users, page, page_size)
+    had_missing = any(u.get("current_password") is None for u in paged["items"])
+    paged["items"] = [_public_admin_user(u, resolve_password=True) for u in paged["items"]]
+    if had_missing and any(u.get("current_password") is not None for u in paged["items"]):
+        store.save_to_db()
+    return paged
 
 
 @router.post("/admin/users", status_code=status.HTTP_201_CREATED)
@@ -246,6 +297,12 @@ def create_admin_user(
     user, temp_password = store.ensure_user_account(
         user_id, payload.name, email, payload.role, payload.dept
     )
+    if payload.password and payload.password.strip():
+        custom_pw = payload.password.strip()
+        user["password_hash"] = hash_password(custom_pw)
+        user["current_password"] = custom_pw
+        user["must_change_password"] = False
+        temp_password = custom_pw
     if payload.role == "mentor" and not any(m["id"] == user_id for m in store.mentors):
         store.mentors.append(
             {
@@ -319,18 +376,13 @@ class AdminUserRoleUpdate(BaseModel):
 def _initial_temp_password(user: dict[str, Any]) -> str:
     """Initial (temporary) password for an account.
 
-    Students sign in with their roll number — the user id exactly as
-    stored (e.g. ``1RV23CS014``). Mentors and department heads sign in
-    with their full name exactly as stored (e.g. ``Prof. Vikramaditya
-    Rao``), which is also accepted as their username at login. These
-    are INITIAL credentials only: ``must_change_password`` forces a
-    change on first sign-in. Admins keep a random temporary password
-    (their login name is a plain name, not a credential).
+    Students, mentors, and department heads sign in with their full name
+    as username and initial password. These are INITIAL credentials only:
+    ``must_change_password`` forces a change on first sign-in. Admins keep
+    a random temporary password.
     """
-    if user.get("role") == "student":
-        return user["id"]
-    if user.get("role") in ("mentor", "department_head"):
-        return user["name"]
+    if user.get("role") in ("student", "mentor", "department_head"):
+        return (user.get("name") or "").strip() or user["id"]
     return _generate_temp_password()
 
 
@@ -341,32 +393,57 @@ def reset_user_password(
 ) -> dict[str, Any]:
     """Admin password reset (FR-AUTH-05).
 
-    Sets the account's initial temporary password (the roll number for
-    students, the full name for mentors and department heads, a random
-    password for admins — see ``_initial_temp_password``), forces a
-    change on next login, and revokes the user's existing sessions. The
-    temporary password is returned ONLY in this admin-only response —
-    the admin must share it with the user out of band; it is never
-    logged.
+    Sets the account's initial temporary password (full name for students,
+    mentors, and department heads, a random password for admins — see
+    ``_initial_temp_password``), forces a change on next login, and revokes
+    the user's existing sessions.
     """
     user = store.users_by_id.get(user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     issued = _initial_temp_password(user)
     user["password_hash"] = hash_password(issued)
+    user["current_password"] = issued
     user["must_change_password"] = True
     revoke_all_tokens_for_user(user_id)
     store.log_audit(
         current_user["name"],
         "reset_password",
         user_id,
-        f"Admin reset password for {user['name']} (temporary password issued)",
+        f"Admin reset password for {user_id} (temporary password issued)",
     )
     return {
         "user_id": user_id,
         "temporaryPassword": issued,
         "must_change_password": True,
     }
+
+
+@router.patch("/admin/users/{user_id}/password")
+def admin_set_user_password(
+    user_id: str,
+    payload: AdminSetPasswordRequest,
+    current_user: dict[str, Any] = Depends(require_role("admin")),
+) -> dict[str, Any]:
+    """Set a specific password for any user account (admin-only)."""
+    user = store.users_by_id.get(user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    new_pw = payload.new_password.strip()
+    if not new_pw:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password cannot be empty")
+    user["password_hash"] = hash_password(new_pw)
+    user["current_password"] = new_pw
+    user["must_change_password"] = bool(payload.require_change)
+    if user_id != current_user["id"]:
+        revoke_all_tokens_for_user(user_id)
+    store.log_audit(
+        current_user["name"],
+        "change_user_password",
+        user_id,
+        f"Admin updated password for {user_id}",
+    )
+    return _public_admin_user(user)
 
 
 class BulkResetPasswordRequest(BaseModel):
@@ -462,6 +539,7 @@ def bulk_reset_passwords(
     for user in batch:
         issued = _initial_temp_password(user)
         user["password_hash"] = hash_password(issued)
+        user["current_password"] = issued
         user["must_change_password"] = True
         revoke_all_tokens_for_user(user["id"])
         reset.append(

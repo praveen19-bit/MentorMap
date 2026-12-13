@@ -13,7 +13,7 @@ import json
 import os
 import secrets
 import threading
-from datetime import UTC, date, datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Iterable, Optional
 
 from .config import settings
@@ -29,7 +29,7 @@ AUDIT_LOG_MAX_ENTRIES = 5000
 
 def utc_now_iso() -> str:
     """Current UTC time as an ISO-8601 string (PRD §8: timestamps stored UTC)."""
-    return datetime.now(UTC).isoformat()
+    return datetime.now(timezone.utc).isoformat()
 
 
 def history_entry(text: str, by: str | None = None) -> dict[str, Any]:
@@ -71,12 +71,15 @@ def _parse_iso(value: Any) -> datetime | None:
     """Parse an ISO-8601 timestamp (with or without ``Z``); None if unparseable."""
     if not isinstance(value, str) or not value.strip():
         return None
+    raw = value.strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
     try:
-        parsed = datetime.fromisoformat(value.strip())
+        parsed = datetime.fromisoformat(raw)
     except ValueError:
         return None
     if parsed.tzinfo is None:
-        parsed = datetime.combine(parsed.date(), parsed.time(), tzinfo=UTC)
+        parsed = datetime.combine(parsed.date(), parsed.time(), tzinfo=timezone.utc)
     return parsed
 
 
@@ -109,7 +112,7 @@ def compute_at_risk(team: dict[str, Any], store: DataStore) -> tuple[bool, list[
     """
     team_id = team["id"]
     reasons: list[str] = []
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     no_update_days = int(getattr(settings, "at_risk_no_update_days", 7) or 7)
     submission_days = int(getattr(settings, "at_risk_submission_deadline_days", 7) or 7)
 
@@ -423,6 +426,7 @@ class DataStore:
                 "dept": "All",
                 "must_change_password": True,
                 "is_active": True,
+                "current_password": password,
                 "password_hash": _seed_hash(password),
             }
             self.users_by_id[user["id"]] = user
@@ -533,10 +537,9 @@ class DataStore:
         """Create a login account, or reuse the existing one for ``email``.
 
         Returns ``(user, temp_password)``. A newly created user gets its
-        initial temporary password — the roll number for students (the
-        user id), the full name for mentors and department heads, a
-        random password (``secrets.token_urlsafe``) for admins — plus
-        ``must_change_password=True`` and ``is_active=True``.
+        initial temporary password — the full name for students, mentors,
+        and department heads, a random password (``secrets.token_urlsafe``)
+        for admins — plus ``must_change_password=True`` and ``is_active=True``.
         If a user with that email already exists it is reused as-is and its
         password is NOT overwritten; ``temp_password`` is then ``None``.
         The caller must return the temp password ONLY in the admin-only
@@ -548,10 +551,8 @@ class DataStore:
         existing = self.find_user_by_email(email)
         if existing is not None:
             return existing, None
-        if role == "student":
-            issued = user_id
-        elif role in ("mentor", "department_head"):
-            issued = name
+        if role in ("student", "mentor", "department_head"):
+            issued = (name or "").strip() or user_id
         else:
             issued = secrets.token_urlsafe(12)
         user = {
@@ -562,6 +563,7 @@ class DataStore:
             "dept": dept or "",
             "must_change_password": True,
             "is_active": True,
+            "current_password": issued,
             "password_hash": _seed_hash(issued),
         }
         self.users_by_id[user_id] = user

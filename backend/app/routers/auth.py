@@ -83,36 +83,37 @@ def _public_user(user: dict[str, Any]) -> dict[str, Any]:
 
 
 def _find_user(identifier: str) -> Optional[dict[str, Any]]:
-    # Lookup order (PRD §7.1: "Student ID or registered email"):
-    # 1. exact normalised email (the old behaviour);
-    # 2. user id, case-insensitive (student IDs / roll numbers such as
-    #    1RV23CS014 are user ids, as are MNT-/HOD-/ADM- ids);
-    # 3. student record id (same value as the user id for students, but
-    #    checked explicitly so a student record always resolves);
-    # 4. full name, case-insensitive exact match — mentors and department
-    #    heads sign in with their name as the username, and their initial
-    #    password is that same name. A name shared by more than one
-    #    account is ambiguous and resolves to nobody (invalid
-    #    credentials); sign in with the email instead.
-    # The old fuzzy alphanumeric-normalisation fallback (audit 3.12) is
-    # still gone — these are exact identifier matches only, and password
-    # verification is unchanged (no case-insensitive password check, no
-    # extra fallbacks).
+    # Lookup order:
+    # 1. exact email (case-insensitive);
+    # 2. user id, exact or case-insensitive (student IDs / roll numbers
+    #    such as 1RV23CS014 are user ids, as are MNT-/HOD-/ADM- ids);
+    # 3. student record id;
+    # 4. full name, case-insensitive and whitespace-normalised exact
+    #    match — students, mentors, and department heads can sign in with
+    #    their name as the username. A name shared by more than one
+    #    account is ambiguous and resolves to nobody; sign in with email
+    #    or ID instead.
     ident = (identifier or "").strip()
-    user = store.users_by_email.get(ident.lower())
+    if not ident:
+        return None
+    user = store.find_user_by_email(ident)
+    if user is not None:
+        return user
+    user = store.users_by_id.get(ident)
     if user is not None:
         return user
     uid = ident.upper()
     user = store.users_by_id.get(uid)
     if user is not None:
         return user
-    st = store.get_student(uid)
+    st = store.get_student(uid) or store.get_student(ident)
     if st is not None:
         return store.users_by_id.get(st["id"])
+    norm_ident = " ".join(ident.split()).lower()
     named = [
         u
         for u in store.users_by_id.values()
-        if (u.get("name") or "").strip().lower() == ident.lower()
+        if " ".join((u.get("name") or "").split()).lower() == norm_ident
     ]
     if len(named) == 1:
         return named[0]
@@ -134,24 +135,31 @@ def login(request: Request, payload: LoginRequest, response: Response) -> dict[s
         )
     user = _find_user(payload.email)
     pw = payload.password.strip()
-    # Single check only. The old fallbacks are removed (audit 3.12):
-    # students no longer log in with an upper-cased password, and
-    # mentors/HODs no longer log in with their own name as the password.
-    # Accounts created with those predictable passwords must reset them
-    # (must_change_password=True).
-    # Legacy-hash upgrade: verify_password also verifies the weak
-    # 1,000-iteration hashes the old importer seeded. A verified legacy
-    # hash is re-hashed with current parameters immediately, before the
-    # tokens are issued, so the weak hash survives at most this one
-    # login. Wrong passwords and malformed hashes still fail above.
     ok = bool(user and user.get("password_hash") and verify_password(pw, user["password_hash"]))
+    # Legacy migration for pre-existing students whose initial temporary
+    # password was seeded as their roll number before switching student
+    # initial credentials to student name as username & password:
+    # only applies while must_change_password is still True, no explicit
+    # current_password is stored, and the old hash matches the roll number.
+    if (
+        not ok
+        and user is not None
+        and user.get("role") == "student"
+        and user.get("must_change_password")
+        and user.get("current_password") is None
+        and user.get("password_hash")
+        and pw
+        and pw == (user.get("name") or "").strip()
+        and (
+            verify_password(user["id"], user["password_hash"])
+            or verify_password(user["id"].upper(), user["password_hash"])
+        )
+    ):
+        user["password_hash"] = hash_password(pw)
+        user["current_password"] = pw
+        ok = True
     if not ok:
         record_failed_login(client_ip, email)
-        # Failed logins are audit-logged (FR-AUTH-06 / FR-ADM-06): the
-        # lockout counter alone leaves no trail. The actor is the
-        # identifier as supplied; the password is never logged. Saved
-        # explicitly — the persist middleware only saves on <400
-        # responses, and this one is a 401.
         store.log_audit(email, "login_failed", "auth", f"Failed login attempt for {email}")
         store.save_to_db()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
@@ -160,6 +168,8 @@ def login(request: Request, payload: LoginRequest, response: Response) -> dict[s
         logger.info("upgraded legacy password hash for user %s on login", user["id"])
         store.log_audit(user["name"], "password_hash_upgraded", user["id"], "Legacy password hash upgraded to 100,000 iterations on login")
         store.save_to_db()
+    if user.get("current_password") != pw:
+        user["current_password"] = pw
     if not user.get("is_active", True):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
     clear_failed_logins(client_ip, email)
@@ -240,8 +250,8 @@ def signin_help() -> dict[str, Any]:
     were given. (Per-account login names live in the Admin Users view.)
     """
     return {
-        "student": "Your roll number / student ID (e.g. 1RV23CS014) or your registered email address.",
-        "mentor": "Your registered email address, or your mentor ID (e.g. MNT-014).",
+        "student": "Your full name, roll number / student ID (e.g. 1RV23CS014), or your registered email address.",
+        "mentor": "Your full name, registered email address, or your mentor ID (e.g. MNT-014).",
         "department_head": "Your registered email address, or your HOD ID (e.g. HOD-CSE).",
         "admin": "Your admin login name. This may be a plain login name rather than an email address — use the login name you were given, not a guessed email address.",
         "note": "Passwords are reset by an administrator: use Forgot password to record a reset request, or contact your administrator directly.",
@@ -284,7 +294,7 @@ def forgot_password(request: Request, payload: ForgotPasswordRequest) -> dict[st
             status_code=status.HTTP_404_NOT_FOUND,
             detail=(
                 f"No account found for '{identifier}'. Check the spelling — "
-                "students sign in with their roll number or registered email, "
+                "students sign in with their full name, roll number, or registered email, "
                 "and the admin signs in with their admin login name (which may "
                 "not be an email address) — or contact your administrator."
             ),
@@ -345,6 +355,7 @@ def reset_password(request: Request, payload: ResetPasswordRequest) -> dict[str,
             detail="Invalid or expired reset token",
         )
     user["password_hash"] = hash_password(payload.new_password)
+    user["current_password"] = payload.new_password
     user["must_change_password"] = False
     revoke_all_tokens_for_user(user["id"])
     store.log_audit(user["name"], "password_reset_completed", user["id"], "Password reset via emailed token")
@@ -369,6 +380,7 @@ def change_password(
     elif not verify_password(payload.old_password, current_user["password_hash"]):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Old password is incorrect")
     current_user["password_hash"] = hash_password(payload.new_password)
+    current_user["current_password"] = payload.new_password
     current_user["must_change_password"] = False
     # Invalidate every existing session (audit 3.7): the access token
     # used for this call and all refresh tokens for the user. The caller

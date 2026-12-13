@@ -17,7 +17,7 @@ def _apply_local_neon_env() -> None:
                 k, v = line.split("=", 1)
                 k = k.strip()
                 v = v.strip().strip('"').strip("'")
-                if k == "DATABASE_URL" and v:
+                if k == "DATABASE_URL" and v and not os.environ.get(k):
                     os.environ[k] = v
             break
 

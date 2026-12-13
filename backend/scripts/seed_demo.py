@@ -120,12 +120,12 @@ def main(target_store: Any = None) -> None:
     hod_pw = _seed_hash("Hod@123")
 
     seed_users = [
-        {"id": "1RV23CS014", "name": "Aarav Sharma", "email": "aarav.sharma@rvce.edu.in", "role": "student", "dept": "CSE", "must_change_password": True, "is_active": True, "password_hash": student_pw},
-        {"id": "1RV23CS099", "name": "Kavya Menon", "email": "firstlogin.student@rvce.edu.in", "role": "student", "dept": "CSE", "must_change_password": True, "is_active": True, "password_hash": student_pw},
-        {"id": "MNT-014", "name": "Prof. Vikramaditya Rao", "email": "vikram.rao@rvce.edu.in", "role": "mentor", "dept": "CSE", "must_change_password": True, "is_active": True, "password_hash": mentor_pw},
-        {"id": "MNT-022", "name": "Prof. Siddharth Joshi", "email": "siddharth.j@rvce.edu.in", "role": "mentor", "dept": "IT", "must_change_password": True, "is_active": True, "password_hash": mentor_pw},
-        {"id": "ADM-001", "name": "Dr. Rajeshwari Deshmukh", "email": "admin@rvce.edu.in", "role": "admin", "dept": "All", "must_change_password": True, "is_active": True, "password_hash": admin_pw},
-        {"id": "HOD-CSE", "name": "Dr. Meenakshi Sundaram", "email": "hod.cse@rvce.edu.in", "role": "department_head", "dept": "CSE", "must_change_password": True, "is_active": True, "password_hash": hod_pw},
+        {"id": "1RV23CS014", "name": "Aarav Sharma", "email": "aarav.sharma@rvce.edu.in", "role": "student", "dept": "CSE", "must_change_password": True, "is_active": True, "current_password": "Student@123", "password_hash": student_pw},
+        {"id": "1RV23CS099", "name": "Kavya Menon", "email": "firstlogin.student@rvce.edu.in", "role": "student", "dept": "CSE", "must_change_password": True, "is_active": True, "current_password": "Student@123", "password_hash": student_pw},
+        {"id": "MNT-014", "name": "Prof. Vikramaditya Rao", "email": "vikram.rao@rvce.edu.in", "role": "mentor", "dept": "CSE", "must_change_password": True, "is_active": True, "current_password": "Mentor@123", "password_hash": mentor_pw},
+        {"id": "MNT-022", "name": "Prof. Siddharth Joshi", "email": "siddharth.j@rvce.edu.in", "role": "mentor", "dept": "IT", "must_change_password": True, "is_active": True, "current_password": "Mentor@123", "password_hash": mentor_pw},
+        {"id": "ADM-001", "name": "Dr. Rajeshwari Deshmukh", "email": "admin@rvce.edu.in", "role": "admin", "dept": "All", "must_change_password": True, "is_active": True, "current_password": "Admin@123", "password_hash": admin_pw},
+        {"id": "HOD-CSE", "name": "Dr. Meenakshi Sundaram", "email": "hod.cse@rvce.edu.in", "role": "department_head", "dept": "CSE", "must_change_password": True, "is_active": True, "current_password": "Hod@123", "password_hash": hod_pw},
     ]
     store.users_by_id: dict[str, dict[str, Any]] = {u["id"]: u for u in seed_users}
     store.users_by_email: dict[str, dict[str, Any]] = {u["email"]: u for u in seed_users}

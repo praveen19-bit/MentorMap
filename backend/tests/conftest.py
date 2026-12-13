@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 # --- test environment (set BEFORE importing the app) -----------------------
+_TEST_DB_FILE = Path(tempfile.gettempdir()) / f"mentormap_test_{os.getpid()}.db"
 os.environ["SECRET_KEY"] = "test-secret-at-least-32-chars-long"
-os.environ["DATABASE_URL"] = f"sqlite:////tmp/mentormap_test_{os.getpid()}.db"
+os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB_FILE.as_posix()}"
 os.environ["CORS_ORIGINS"] = "http://localhost:3000"
 os.environ["ENVIRONMENT"] = "development"
 # The suite logs in dozens of times from one TestClient IP; the production
@@ -39,7 +41,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-TEST_DB_PATH = Path(f"/tmp/mentormap_test_{os.getpid()}.db")
+TEST_DB_PATH = _TEST_DB_FILE
 
 import pytest
 from app.db import Base, engine

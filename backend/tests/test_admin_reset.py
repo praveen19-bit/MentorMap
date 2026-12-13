@@ -25,14 +25,14 @@ def test_admin_can_reset_password_and_temp_password_logs_in(client):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     temp = body["temporaryPassword"]
-    # The initial password for a student is their roll number.
-    assert temp == "1RV23CS014"
+    # The initial password for a student is their full name.
+    assert temp == "Aarav Sharma"
     assert body["must_change_password"] is True
-    # The temporary password works for login (by student id too) and the
+    # The temporary password works for login (by student name or id) and the
     # account is flagged as must-change-password.
     resp = client.post(
         "/api/v1/auth/login",
-        json={"email": "1RV23CS014", "password": temp},
+        json={"email": "Aarav Sharma", "password": temp},
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["user"]["must_change_password"] is True
@@ -44,9 +44,6 @@ def test_admin_can_reset_password_and_temp_password_logs_in(client):
     # The reset is audit-logged (and the password itself is not in the log).
     actions = _audit_actions(client, headers)
     assert ("reset_password", "1RV23CS014") in actions
-    # The temporary password equals the roll number, so it legitimately
-    # appears as the audit entity — but never as a logged credential:
-    # no audit summary contains it.
     assert not any(temp in (e.get("summary") or "") for e in store.audit_logs)
 
 
@@ -148,3 +145,100 @@ def test_delete_last_admin_guard(client):
         delete_admin_user("ADM-001", current_user={"id": "ADM-999", "name": "Other", "role": "admin"})
     assert exc.value.status_code == 400
     assert "last remaining admin" in exc.value.detail
+
+
+def test_student_logs_in_with_name_as_username_and_password(client):
+    headers = admin_headers(client)
+    # Create a new student: initial password is their full name.
+    created = client.post(
+        "/api/v1/students",
+        json={
+            "id": "1RV23CS777",
+            "name": "Zoya Khan",
+            "email": "zoya.k@rvce.edu.in",
+            "dept": "CSE",
+            "year": 3,
+            "section": "A",
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["temporary_password"] == "Zoya Khan"
+
+    # Log in using student name as both username and password (case-insensitive username).
+    resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": "zoya khan", "password": "Zoya Khan"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["user"]["id"] == "1RV23CS777"
+
+    # Legacy student whose password was previously seeded as roll number also upgrades cleanly.
+    from app.security import hash_password
+
+    legacy_user = store.users_by_id["1RV23CS099"]
+    legacy_user["password_hash"] = hash_password("1RV23CS099")
+    legacy_user.pop("current_password", None)
+    legacy_user["must_change_password"] = True
+    resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": "Kavya Menon", "password": "Kavya Menon"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["user"]["id"] == "1RV23CS099"
+
+
+def test_admin_can_view_current_passwords_and_change_password_for_all_roles(client):
+    headers = admin_headers(client)
+    # Strip cached current_password on one user to confirm fallback resolution works.
+    store.users_by_id["MNT-014"].pop("current_password", None)
+
+    users_resp = client.get("/api/v1/admin/users?page_size=50", headers=headers)
+    assert users_resp.status_code == 200, users_resp.text
+    by_id = {u["id"]: u for u in users_resp.json()["items"]}
+    assert by_id["1RV23CS014"]["current_password"] == "Student@123"
+    assert by_id["MNT-014"]["current_password"] == "Mentor@123"
+    assert by_id["HOD-CSE"]["current_password"] == "Hod@123"
+    assert by_id["ADM-001"]["current_password"] == "Admin@123"
+
+    # Non-admin cannot change another user's password via admin endpoint.
+    assert (
+        client.patch(
+            "/api/v1/admin/users/1RV23CS014/password",
+            json={"new_password": "Hacked@123"},
+            headers=student_headers(client),
+        ).status_code
+        == 403
+    )
+
+    # Admin changes password for a student, mentor, and HOD.
+    for uid, login_name, new_pw in [
+        ("1RV23CS014", "Aarav Sharma", "AaravNew@2026"),
+        ("MNT-014", "Prof. Vikramaditya Rao", "VikramNew@2026"),
+        ("HOD-CSE", "hod.cse@rvce.edu.in", "HodNew@2026"),
+    ]:
+        old_headers = client.post(
+            "/api/v1/auth/login",
+            json={"email": login_name, "password": by_id[uid]["current_password"]},
+        )
+        assert old_headers.status_code == 200
+        old_tok = {"Authorization": f"Bearer {old_headers.json()['access_token']}"}
+
+        upd = client.patch(
+            f"/api/v1/admin/users/{uid}/password",
+            json={"new_password": new_pw, "require_change": False},
+            headers=headers,
+        )
+        assert upd.status_code == 200, upd.text
+        assert upd.json()["current_password"] == new_pw
+        assert upd.json()["must_change_password"] is False
+
+        # Old session is revoked.
+        assert client.get("/api/v1/auth/me", headers=old_tok).status_code == 401
+        # New password logs in immediately.
+        new_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": login_name, "password": new_pw},
+        )
+        assert new_login.status_code == 200, new_login.text
+        assert new_login.json()["user"]["must_change_password"] is False

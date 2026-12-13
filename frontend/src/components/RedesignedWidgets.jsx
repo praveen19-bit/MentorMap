@@ -122,6 +122,7 @@ export function TeamCardsGrid({
   teams,
   myMentor,
   myProblem,
+  membersOf,
   onAction,
   actionLabel = 'Open',
 }) {
@@ -151,6 +152,7 @@ export function TeamCardsGrid({
         const isFav = favs.includes(t.id);
         const mentor = myMentor?.(t);
         const problem = myProblem?.(t);
+        const members = membersOf ? membersOf(t) : null;
         const atRisk = isAtRisk(t);
         return (
           <div
@@ -209,6 +211,39 @@ export function TeamCardsGrid({
                 style={{ width: `${t.progress}%`, backgroundColor: atRisk ? 'var(--coral)' : 'var(--lime-deep)' }}
               />
             </div>
+
+            {members !== null && (
+              <div className="pt-2 border-t border-[var(--border)]/60">
+                <div className="flex items-center justify-between text-[11px] text-[var(--mut)] mb-1.5">
+                  <span>Team members</span>
+                  <span className="tabular-nums font-medium">{members.length}</span>
+                </div>
+                {members.length === 0 ? (
+                  <span className="text-xs text-[var(--mut)]">No members assigned</span>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {members.map((m) => (
+                      <span
+                        key={m.id}
+                        title={`${m.name} (${m.id}) · ${m.roleInTeam || 'Member'}`}
+                        className={cn(
+                          'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border max-w-full',
+                          m.roleInTeam === 'Leader'
+                            ? 'bg-[var(--lime)]/25 border-[var(--lime-deep)]/40 text-[var(--ink)] font-semibold'
+                            : 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--ink)]',
+                        )}
+                      >
+                        <span className="truncate max-w-[125px]">{m.name}</span>
+                        <span className="opacity-65 shrink-0">· {m.id}</span>
+                        {m.roleInTeam === 'Leader' && (
+                          <span className="text-[10px] uppercase tracking-wide opacity-80 shrink-0">Lead</span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="mt-auto pt-3 flex items-center justify-between gap-2 flex-wrap">
               <span className="px-3 py-1 rounded-full bg-[var(--surface)] border border-[var(--border)] text-xs font-medium truncate max-w-[160px]">

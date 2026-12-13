@@ -473,6 +473,11 @@ export function MentorTeams() {
           teams={teams}
           myMentor={myMentor}
           myProblem={myProblem}
+          membersOf={(t) =>
+            workspace.students
+              .filter((s) => s.teamId === t.id)
+              .sort((a, b) => (a.roleInTeam === 'Leader' ? 0 : 1) - (b.roleInTeam === 'Leader' ? 0 : 1))
+          }
           actionLabel="Open"
           onAction={(t) => setSubView({ type: 'mteam', id: t.id, tab: 'members' })}
         />

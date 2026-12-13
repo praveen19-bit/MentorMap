@@ -161,10 +161,10 @@ export function LandingAndAuth() {
                 }}
               >
                 <p className="text-xs text-[var(--mut)]">
-                  Enter your registered email or Student ID / roll number. Your request will be logged for administrators.
+                  Enter your registered name, email, or Student ID / roll number. Your request will be logged for administrators.
                 </p>
                 <Input
-                  label="Email or Student ID"
+                  label="Name, Email, or Student ID"
                   value={forgotEmail}
                   onChange={(e) => {
                     setForgotEmail(e.target.value);
@@ -172,7 +172,7 @@ export function LandingAndAuth() {
                   }}
                   error={forgotErr}
                   required
-                  placeholder="you@college.edu or 2426K0207"
+                  placeholder="Full name, you@college.edu, or 2426K0207"
                 />
                 <Button type="submit">Request password reset</Button>
                 <Button type="button" variant="secondary" onClick={() => setAuthMode('login')}>
@@ -219,7 +219,7 @@ export function LandingAndAuth() {
                     body: JSON.stringify({ new_password: p1 }),
                   });
                   setFirstSaved(true);
-                  await signIn(user?.email, p1);
+                  await signIn(user?.email || user?.id || user?.name, p1);
                 } catch (err) {
                   setFirstErr(err.message || 'Could not update password');
                   setFirstShake((s) => s + 1);
@@ -315,13 +315,13 @@ export function LandingAndAuth() {
               }}
             >
               <Input
-                label="Email or Student ID"
+                label="Name, Email, or Student ID"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
                   if (loginError) setLoginError('');
                 }}
-                placeholder="2426K0207 or you@college.edu"
+                placeholder="Your full name, 2426K0207, or you@college.edu"
                 required
               />
               <PasswordInput

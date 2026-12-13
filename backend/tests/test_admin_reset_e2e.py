@@ -26,8 +26,8 @@ def test_admin_reset_flow_end_to_end(client):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     temp = body["temporaryPassword"]
-    # The initial password for a student is their roll number.
-    assert temp == "1RV23CS014"
+    # The initial password for a student is their full name.
+    assert temp == "Aarav Sharma"
     assert body["must_change_password"] is True
 
     # 2. The temporary password logs in; the account is flagged.

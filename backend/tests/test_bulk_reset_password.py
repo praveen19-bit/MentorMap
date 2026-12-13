@@ -168,8 +168,8 @@ def test_reset_temp_password_logs_in_and_forces_a_change(client):
     row = resp.json()["reset"][0]
     assert row["id"] == "1RV23CS014"
     temp = row["temporary_password"]
-    # A student's temporary password is their roll number.
-    assert temp == "1RV23CS014"
+    # A student's temporary password is their full name.
+    assert temp == "Aarav Sharma"
     assert store.users_by_id["1RV23CS014"]["password_hash"] != old_hash
     assert store.users_by_id["1RV23CS014"]["must_change_password"] is True
 

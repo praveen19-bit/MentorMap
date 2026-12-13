@@ -240,6 +240,11 @@ def update_student(
         _change_student_email(st, updates.pop("email"))
     for k, v in updates.items():
         st[k] = v
+    user = store.users_by_id.get(student_id)
+    if user is not None:
+        for k in ("name", "dept"):
+            if k in updates:
+                user[k] = updates[k]
     store.log_audit(current_user["name"], "update_student", student_id, f"Updated student {st['name']}")
     return st
 

@@ -3,10 +3,15 @@ import { motion } from 'motion/react';
 import {
   BarChart3,
   Bell,
+  Check,
+  Copy,
   Download,
+  Eye,
+  EyeOff,
   FileText,
   Folder,
   Inbox,
+  KeyRound,
   Plus,
   Search,
   Settings,
@@ -30,6 +35,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  PasswordInput,
   ProgressRing,
   SelectField,
   StatCard,
@@ -730,18 +736,35 @@ function StudentModal({ open, onOpenChange, student, departments, onSaved }) {
 export function AdminUsers() {
   const { workspace, say } = useApp();
   const [q, setQ] = useState('');
+  const [roleFilter, setRoleFilter] = useState('All');
+  const [showPasswords, setShowPasswords] = useState(true);
+  const [copiedId, setCopiedId] = useState(null);
   const [data, setData] = useState({ items: [], total: 0, page: 1 });
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
 
+  const [uId, setUId] = useState('');
   const [uName, setUName] = useState('');
   const [uEmail, setUEmail] = useState('');
   const [uRole, setURole] = useState('student');
   const [uDept, setUDept] = useState(workspace.departments[0]?.id || 'IT');
+  const [uPassword, setUPassword] = useState('');
+
+  const [pwUser, setPwUser] = useState(null);
+  const [newPw, setNewPw] = useState('');
+  const [requireChange, setRequireChange] = useState(false);
+  const [pwSaving, setPwSaving] = useState(false);
+  const [resetInfo, setResetInfo] = useState(null);
 
   const load = (page = 1) => {
     setLoading(true);
-    api('/admin/users?' + new URLSearchParams({ q: q.trim(), page: String(page), page_size: '10' }).toString())
+    const params = new URLSearchParams({
+      q: q.trim(),
+      role: roleFilter,
+      page: String(page),
+      page_size: '10',
+    });
+    api('/admin/users?' + params.toString())
       .then((d) => setData({ items: d.items || [], total: d.total || 0, page: d.page || page }))
       .catch((e) => say(e.message || 'Could not load users', 'error'))
       .finally(() => setLoading(false));
@@ -750,7 +773,18 @@ export function AdminUsers() {
   useEffect(() => {
     const t = setTimeout(() => load(1), 200);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, roleFilter]);
+
+  const copyPw = async (userId, pw) => {
+    try {
+      await navigator.clipboard?.writeText(pw);
+      setCopiedId(userId);
+      setTimeout(() => setCopiedId((cur) => (cur === userId ? null : cur)), 1500);
+      say('Password copied');
+    } catch {
+      say('Could not copy password', 'error');
+    }
+  };
 
   const pages = Math.max(1, Math.ceil((data.total || 0) / 10));
 
@@ -762,36 +796,59 @@ export function AdminUsers() {
         actions={<Button onClick={() => setCreateOpen(true)}><Plus className="w-4 h-4" /> Create user</Button>}
       />
 
-      <div className="flex items-center gap-2 px-3.5 min-h-[44px] rounded-full bg-[var(--surface)] border border-[var(--border)] mb-4">
-        <Search className="w-4 h-4 text-[var(--mut)]" />
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search name, login, ID, or role…"
-          className="w-full bg-transparent outline-none text-base md:text-sm"
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <div className="flex items-center gap-2 px-3.5 min-h-[44px] rounded-full bg-[var(--surface)] border border-[var(--border)] flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[var(--mut)]" />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search name, login, ID, or role…"
+            className="w-full bg-transparent outline-none text-base md:text-sm"
+          />
+        </div>
+        <FilterMenu
+          label="Role"
+          value={roleFilter}
+          options={[
+            { v: 'All', t: 'All roles' },
+            { v: 'student', t: 'Student' },
+            { v: 'mentor', t: 'Mentor' },
+            { v: 'department_head', t: 'Department head' },
+            { v: 'admin', t: 'Admin' },
+          ]}
+          onSelect={setRoleFilter}
         />
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => setShowPasswords((v) => !v)}
+        >
+          {showPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          {showPasswords ? 'Hide passwords' : 'Show passwords'}
+        </Button>
       </div>
 
       <Card>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left min-w-[680px]">
+          <table className="w-full text-sm text-left min-w-[820px]">
             <thead>
               <tr className="text-xs text-[var(--mut)] border-b border-[var(--border)]">
                 <th className="py-2 pr-3 font-medium">ID</th>
                 <th className="py-2 pr-3 font-medium">User</th>
                 <th className="py-2 pr-3 font-medium">Role</th>
                 <th className="py-2 pr-3 font-medium">Dept</th>
+                <th className="py-2 pr-3 font-medium">Current Password</th>
                 <th className="py-2 pr-3 font-medium">Status</th>
                 <th className="py-2 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {loading && data.items.length === 0 ? (
-                <SkeletonTableRows rows={6} cols={6} />
+                <SkeletonTableRows rows={6} cols={7} />
               ) : data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-xs text-[var(--mut)]">
+                  <td colSpan={7} className="py-8 text-center text-xs text-[var(--mut)]">
                     No users match.
                   </td>
                 </tr>
@@ -809,7 +866,7 @@ export function AdminUsers() {
                         options={['student', 'mentor', 'department_head', 'admin']}
                         onSelect={async (role) => {
                           try {
-                            await api(`/admin/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ role }) });
+                            await api(`/admin/users/${u.id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
                             say('Role updated');
                             load(data.page);
                           } catch (err) {
@@ -819,16 +876,48 @@ export function AdminUsers() {
                       />
                     </td>
                     <td className="py-2.5 pr-3">{u.dept || '—'}</td>
+                    <td className="py-2.5 pr-3">
+                      {u.current_password ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <code className="px-2 py-0.5 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)] text-xs font-mono">
+                            {showPasswords ? u.current_password : '••••••••'}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => copyPw(u.id, u.current_password)}
+                            aria-label={`Copy password for ${u.name}`}
+                            className="w-7 h-7 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] grid place-items-center text-[var(--mut)] hover:text-[var(--ink)] cursor-pointer"
+                          >
+                            {copiedId === u.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-[var(--mut)]">Not recorded</span>
+                      )}
+                    </td>
                     <td className="py-2.5 pr-3"><StatusPill status={u.is_active ? 'Active' : 'Inactive'} /></td>
                     <td className="py-2.5 text-right">
                       <div className="flex justify-end gap-1.5 flex-wrap">
                         <Button
                           size="sm"
                           variant="secondary"
+                          onClick={() => {
+                            setPwUser(u);
+                            setNewPw('');
+                            setRequireChange(false);
+                          }}
+                        >
+                          <KeyRound className="w-3.5 h-3.5" /> Change password
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
                           onClick={async () => {
                             try {
-                              await api(`/admin/users/${u.id}/reset-password`, { method: 'POST', body: JSON.stringify({}) });
+                              const res = await api(`/admin/users/${u.id}/reset-password`, { method: 'POST', body: JSON.stringify({}) });
+                              setResetInfo({ user: u, temporaryPassword: res.temporaryPassword });
                               say(`Password reset for ${u.name}`);
+                              load(data.page);
                             } catch (err) {
                               say(err.message, 'error');
                             }
@@ -841,7 +930,7 @@ export function AdminUsers() {
                           variant={u.is_active ? 'secondary' : 'primary'}
                           onClick={async () => {
                             try {
-                              await api(`/admin/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ is_active: !u.is_active }) });
+                              await api(`/admin/users/${u.id}/${u.is_active ? 'deactivate' : 'activate'}`, { method: 'PATCH' });
                               say(u.is_active ? 'Deactivated' : 'Activated');
                               load(data.page);
                             } catch (err) {
@@ -868,15 +957,102 @@ export function AdminUsers() {
         </div>
       </Card>
 
+      <Modal
+        open={!!pwUser}
+        onOpenChange={(o) => !o && setPwUser(null)}
+        title={`Change password · ${pwUser?.name || ''}`}
+        description={pwUser ? `${pwUser.id} · ${pwUser.role} · ${pwUser.email}` : ''}
+      >
+        <form
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!newPw.trim()) return;
+            setPwSaving(true);
+            try {
+              await api(`/admin/users/${pwUser.id}/password`, {
+                method: 'PATCH',
+                body: JSON.stringify({ new_password: newPw, require_change: requireChange }),
+              });
+              say(`Password updated for ${pwUser.name}`);
+              setPwUser(null);
+              setNewPw('');
+              load(data.page);
+            } catch (err) {
+              say(err.message, 'error');
+            } finally {
+              setPwSaving(false);
+            }
+          }}
+        >
+          <div className="p-3 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-xs flex items-center justify-between gap-2">
+            <span className="text-[var(--mut)]">Current password</span>
+            <code className="font-mono font-semibold">{pwUser?.current_password || 'Not recorded'}</code>
+          </div>
+          <PasswordInput
+            label="New password"
+            value={newPw}
+            onChange={(e) => setNewPw(e.target.value)}
+            placeholder="Enter new password"
+            required
+          />
+          <label className="flex items-center gap-2 text-xs text-[var(--mut)] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={requireChange}
+              onChange={(e) => setRequireChange(e.target.checked)}
+            />
+            <span>Require user to change password on next sign-in</span>
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setPwUser(null)}>Cancel</Button>
+            <Button type="submit" loading={pwSaving}>Save password</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={!!resetInfo}
+        onOpenChange={(o) => !o && setResetInfo(null)}
+        title={`Temporary password · ${resetInfo?.user?.name || ''}`}
+        description="Share this temporary password with the user. They will be asked to set a new password on next sign-in."
+      >
+        <div className="space-y-3">
+          <Input id="temp-pw" label="Temporary password" value={resetInfo?.temporaryPassword || ''} readOnly />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => copyPw(resetInfo?.user?.id, resetInfo?.temporaryPassword || '')}
+            >
+              <Copy className="w-4 h-4" /> Copy
+            </Button>
+            <Button type="button" onClick={() => setResetInfo(null)}>Done</Button>
+          </div>
+        </div>
+      </Modal>
+
       <Modal open={createOpen} onOpenChange={setCreateOpen} title="Create user">
         <form
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              await api('/admin/users', { method: 'POST', body: JSON.stringify({ name: uName, email: uEmail, role: uRole, dept: uDept }) });
+              await api('/admin/users', {
+                method: 'POST',
+                body: JSON.stringify({
+                  id: uId.trim() || undefined,
+                  name: uName,
+                  email: uEmail,
+                  role: uRole,
+                  dept: uDept,
+                  password: uPassword.trim() || undefined,
+                }),
+              });
+              setUId('');
               setUName('');
               setUEmail('');
+              setUPassword('');
               setCreateOpen(false);
               say('User created');
               load(1);
@@ -885,12 +1061,25 @@ export function AdminUsers() {
             }
           }}
         >
+          <Input
+            label={uRole === 'student' ? 'Student ID / Roll No' : 'User ID (optional)'}
+            value={uId}
+            onChange={(e) => setUId(e.target.value)}
+            placeholder={uRole === 'student' ? 'e.g. 2426K0299' : 'Auto-generated if blank'}
+            required={uRole === 'student'}
+          />
           <Input label="Full name" value={uName} onChange={(e) => setUName(e.target.value)} required />
           <Input label="Username / Email" value={uEmail} onChange={(e) => setUEmail(e.target.value)} required />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <SelectField label="Role" value={uRole} onValueChange={setURole} options={['student', 'mentor', 'department_head', 'admin']} />
             <SelectField label="Department" value={uDept} onValueChange={setUDept} options={workspace.departments.map((d) => d.id)} />
           </div>
+          <PasswordInput
+            label="Initial password (optional)"
+            value={uPassword}
+            onChange={(e) => setUPassword(e.target.value)}
+            placeholder="Defaults to full name if left blank"
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
             <Button type="submit">Create user</Button>
@@ -992,6 +1181,10 @@ export function AdminTeams() {
   const [eProb, setEProb] = useState('');
   const [eWa, setEWa] = useState('');
   const [eGh, setEGh] = useState('');
+  const [eLeaderId, setELeaderId] = useState('');
+  const [eAddIds, setEAddIds] = useState([]);
+  const [eRemoveIds, setERemoveIds] = useState([]);
+  const [eStuQ, setEStuQ] = useState('');
   const [name, setName] = useState('');
   const [dept, setDept] = useState(workspace.departments[0]?.id || 'IT');
   const [mnt, setMnt] = useState(workspace.mentors[0]?.id || '');
@@ -999,11 +1192,33 @@ export function AdminTeams() {
   const [stuQ, setStuQ] = useState('');
   const [selected, setSelected] = useState([]);
 
-  const filteredTeams = workspace.teams.filter(
-    (t) =>
-      (deptFilter === 'All' || t.dept === deptFilter) &&
-      (!q.trim() || `${t.id} ${t.name} ${t.milestone} ${myMentor(t)?.name || ''}`.toLowerCase().includes(q.trim().toLowerCase())),
-  );
+  const membersOf = (team) =>
+    workspace.students
+      .filter((s) => s.teamId === team.id)
+      .sort((a, b) => (a.roleInTeam === 'Leader' ? 0 : 1) - (b.roleInTeam === 'Leader' ? 0 : 1));
+
+  const openEditTeam = (t) => {
+    const mems = membersOf(t);
+    const currentLeader = mems.find((m) => m.roleInTeam === 'Leader')?.id || mems[0]?.id || '';
+    setEditTeam(t);
+    setEMentor(t.mentorId || '');
+    setEProb(t.problemId || '');
+    setEWa(t.whatsapp || '');
+    setEGh(t.github || '');
+    setELeaderId(currentLeader);
+    setEAddIds([]);
+    setERemoveIds([]);
+    setEStuQ('');
+  };
+
+  const filteredTeams = workspace.teams.filter((t) => {
+    if (deptFilter !== 'All' && t.dept !== deptFilter) return false;
+    if (!q.trim()) return true;
+    const memberText = membersOf(t).map((m) => `${m.name} ${m.id}`).join(' ');
+    return `${t.id} ${t.name} ${t.milestone} ${myMentor(t)?.name || ''} ${memberText}`
+      .toLowerCase()
+      .includes(q.trim().toLowerCase());
+  });
   const per = 15;
   const pages = Math.max(1, Math.ceil(filteredTeams.length / per));
   const pg = Math.min(page, pages);
@@ -1015,6 +1230,21 @@ export function AdminTeams() {
       ? freeStudents.filter((s) => `${s.name} ${s.id} ${s.dept}`.toLowerCase().includes(stuQ.trim().toLowerCase()))
       : freeStudents
   ).slice(0, 40);
+
+  const editExistingMembers = editTeam ? membersOf(editTeam) : [];
+  const editDraftMembers = editTeam
+    ? [
+        ...editExistingMembers.filter((m) => !eRemoveIds.includes(m.id)),
+        ...freeStudents.filter((s) => eAddIds.includes(s.id)),
+      ]
+    : [];
+  const editCandidateStudents = (
+    eStuQ.trim()
+      ? freeStudents.filter(
+          (s) => !eAddIds.includes(s.id) && `${s.name} ${s.id} ${s.dept}`.toLowerCase().includes(eStuQ.trim().toLowerCase()),
+        )
+      : freeStudents.filter((s) => !eAddIds.includes(s.id))
+  ).slice(0, 20);
 
   return (
     <>
@@ -1030,7 +1260,7 @@ export function AdminTeams() {
             type="search"
             value={q}
             onChange={(e) => { setQ(e.target.value); setPage(1); }}
-            placeholder="Search team ID, name, mentor, or milestone…"
+            placeholder="Search team ID, name, member, mentor, or milestone…"
             className="w-full bg-transparent outline-none text-base md:text-sm"
           />
         </div>
@@ -1059,14 +1289,9 @@ export function AdminTeams() {
               teams={shownTeams}
               myMentor={myMentor}
               myProblem={myProblem}
+              membersOf={membersOf}
               actionLabel="Edit"
-              onAction={(t) => {
-                setEditTeam(t);
-                setEMentor(t.mentorId || '');
-                setEProb(t.problemId || '');
-                setEWa(t.whatsapp || '');
-                setEGh(t.github || '');
-              }}
+              onAction={openEditTeam}
             />
           )}
           <Card className="py-3">
@@ -1082,10 +1307,11 @@ export function AdminTeams() {
       ) : (
         <Card>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left min-w-[600px]">
+          <table className="w-full text-sm text-left min-w-[780px]">
             <thead>
               <tr className="text-xs text-[var(--mut)] border-b border-[var(--border)]">
                 <th className="py-2 pr-3 font-medium">Team</th>
+                <th className="py-2 pr-3 font-medium">Members</th>
                 <th className="py-2 pr-3 font-medium">Dept</th>
                 <th className="py-2 pr-3 font-medium">Mentor</th>
                 <th className="py-2 pr-3 font-medium">Milestone</th>
@@ -1097,12 +1323,37 @@ export function AdminTeams() {
             <tbody className="divide-y divide-[var(--border)]">
               {shownTeams.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-xs text-[var(--mut)]">No teams match.</td>
+                  <td colSpan={8} className="py-8 text-center text-xs text-[var(--mut)]">No teams match.</td>
                 </tr>
               ) : (
-                shownTeams.map((t) => (
+                shownTeams.map((t) => {
+                  const mems = membersOf(t);
+                  return (
                   <tr key={t.id}>
-                    <td className="py-2.5 pr-3 font-semibold">{t.id} · {t.name}</td>
+                    <td className="py-2.5 pr-3 font-semibold whitespace-nowrap">{t.id} · {t.name}</td>
+                    <td className="py-2.5 pr-3">
+                      {mems.length === 0 ? (
+                        <span className="text-xs text-[var(--mut)]">No members</span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1 max-w-[280px]">
+                          {mems.map((m) => (
+                            <span
+                              key={m.id}
+                              className={cn(
+                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border',
+                                m.roleInTeam === 'Leader'
+                                  ? 'bg-[var(--lime)]/25 border-[var(--lime-deep)]/40 font-semibold'
+                                  : 'bg-[var(--surface-muted)] border-[var(--border)]',
+                              )}
+                            >
+                              <span>{m.name}</span>
+                              <span className="opacity-65">({m.id})</span>
+                              {m.roleInTeam === 'Leader' && <span className="text-[10px] uppercase">Lead</span>}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
                     <td className="py-2.5 pr-3">{t.dept}</td>
                     <td className="py-2.5 pr-3">{myMentor(t)?.name || '—'}</td>
                     <td className="py-2.5 pr-3">{t.milestone}</td>
@@ -1112,19 +1363,14 @@ export function AdminTeams() {
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => {
-                          setEditTeam(t);
-                          setEMentor(t.mentorId || '');
-                          setEProb(t.problemId || '');
-                          setEWa(t.whatsapp || '');
-                          setEGh(t.github || '');
-                        }}
+                        onClick={() => openEditTeam(t)}
                       >
                         Edit
                       </Button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1200,15 +1446,24 @@ export function AdminTeams() {
         </form>
       </Modal>
 
-      <Modal open={!!editTeam} onOpenChange={(o) => !o && setEditTeam(null)} title={`Edit team ${editTeam?.id || ''}`} description={editTeam?.name}>
+      <Modal open={!!editTeam} onOpenChange={(o) => !o && setEditTeam(null)} title={`Edit team ${editTeam?.id || ''}`} description={editTeam?.name} wide>
         <form
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
             try {
+              const payload = {
+                mentorId: eMentor,
+                problemId: eProb,
+                whatsapp: eWa,
+                github: eGh,
+                ...(eAddIds.length > 0 ? { addStudentIds: eAddIds } : {}),
+                ...(eRemoveIds.length > 0 ? { removeStudentIds: eRemoveIds } : {}),
+                ...(eLeaderId ? { leaderId: eLeaderId } : {}),
+              };
               await api(`/teams/${editTeam.id}`, {
                 method: 'PATCH',
-                body: JSON.stringify({ mentorId: eMentor, problemId: eProb, whatsapp: eWa, github: eGh }),
+                body: JSON.stringify(payload),
               });
               await hydrateWorkspace();
               setEditTeam(null);
@@ -1218,8 +1473,94 @@ export function AdminTeams() {
             }
           }}
         >
-          <SelectField label="Mentor" value={eMentor} onValueChange={setEMentor} options={workspace.mentors.map((m) => ({ v: m.id, t: m.name }))} />
-          <SelectField label="Problem statement" value={eProb} onValueChange={setEProb} options={sortProblems(workspace.problems).map((p) => ({ v: p.id, t: `${p.id} · ${p.title}` }))} />
+          <div className="space-y-2 p-3 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)]">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold">Team members</span>
+              <span className="text-[var(--mut)] tabular-nums">{editDraftMembers.length} / {workspace.settings?.teamSize || 4}</span>
+            </div>
+            {editDraftMembers.length === 0 ? (
+              <div className="text-xs text-[var(--mut)]">No members in this team yet.</div>
+            ) : (
+              <div className="divide-y divide-[var(--border)]">
+                {editDraftMembers.map((m) => {
+                  const isLeader = m.id === eLeaderId;
+                  return (
+                    <div key={m.id} className="flex items-center justify-between gap-2 py-2 flex-wrap">
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium truncate">{m.name}</div>
+                        <div className="text-xs text-[var(--mut)]">{m.id} · {m.dept} Y{m.year} {m.section}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {isLeader ? (
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--lime)] text-[#13171A]">
+                            Leader
+                          </span>
+                        ) : (
+                          <Button type="button" size="sm" variant="secondary" onClick={() => setELeaderId(m.id)}>
+                            Make leader
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={editDraftMembers.length <= 1}
+                          onClick={() => {
+                            if (eAddIds.includes(m.id)) {
+                              setEAddIds((prev) => prev.filter((id) => id !== m.id));
+                            } else {
+                              setERemoveIds((prev) => [...prev, m.id]);
+                            }
+                            if (eLeaderId === m.id) {
+                              const next = editDraftMembers.find((x) => x.id !== m.id);
+                              setELeaderId(next?.id || '');
+                            }
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {freeStudents.length > 0 && editDraftMembers.length < (workspace.settings?.teamSize || 4) && (
+              <div className="pt-2 border-t border-[var(--border)] space-y-2">
+                <Input
+                  value={eStuQ}
+                  onChange={(e) => setEStuQ(e.target.value)}
+                  placeholder="Add unassigned student by name or ID…"
+                />
+                {editCandidateStudents.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                    {editCandidateStudents.map((s) => (
+                      <Button
+                        key={s.id}
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          if (eRemoveIds.includes(s.id)) {
+                            setERemoveIds((prev) => prev.filter((id) => id !== s.id));
+                          } else {
+                            setEAddIds((prev) => [...prev, s.id]);
+                          }
+                          if (!eLeaderId) setELeaderId(s.id);
+                        }}
+                      >
+                        + {s.name} ({s.id})
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <SelectField label="Mentor" value={eMentor} onValueChange={setEMentor} options={workspace.mentors.map((m) => ({ v: m.id, t: m.name }))} />
+            <SelectField label="Problem statement" value={eProb} onValueChange={setEProb} options={sortProblems(workspace.problems).map((p) => ({ v: p.id, t: `${p.id} · ${p.title}` }))} />
+          </div>
           <Input label="WhatsApp group URL" value={eWa} onChange={(e) => setEWa(e.target.value)} placeholder="https://chat.whatsapp.com/…" />
           <Input label="GitHub repository URL" value={eGh} onChange={(e) => setEGh(e.target.value)} placeholder="https://github.com/…" />
           <div className="flex justify-end gap-2 pt-2">

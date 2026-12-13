@@ -19,7 +19,7 @@ filter: ``overdue_task``, ``missing_update``, ``open_ticket``,
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from ..config import settings
@@ -50,7 +50,7 @@ def build_reminders(store: Any) -> list[dict[str, Any]]:
     teams with no mentor are still listed (``mentorId`` None) — an
     admin can see them and assign a mentor.
     """
-    now = datetime.now(UTC).isoformat()
+    now = datetime.now(timezone.utc).isoformat()
     reminders: list[dict[str, Any]] = []
     mentors_by_id = {m["id"]: m for m in store.mentors}
     for team in store.teams:
