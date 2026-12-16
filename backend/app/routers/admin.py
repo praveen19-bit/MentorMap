@@ -35,7 +35,7 @@ from ..services.storage import (
     read_and_validate_upload,
     scan_upload,
 )
-from ..store import apply_search, compute_at_risk, next_id, paginate, store
+from ..store import apply_search, compute_at_risk, group_team_records, next_id, paginate, store
 
 router = APIRouter(tags=["Admin & Operations"])
 
@@ -130,10 +130,18 @@ def portal_overview(current_user: dict[str, Any] = Depends(get_current_user)) ->
     # At-risk is computed per team (§11.3), not read from a stored
     # "At risk" status string. at_risk_teams is a list of
     # {teamId, reasons}; at_risk_count keeps the old numeric shape.
+    tasks_by_team, tickets_by_team = group_team_records(tasks, tickets)
     at_risk = [
         {"teamId": t["id"], "reasons": reasons}
         for t in teams
-        for (_risky, reasons) in [compute_at_risk(t, store)]
+        for (_risky, reasons) in [
+            compute_at_risk(
+                t,
+                store,
+                team_tasks=tasks_by_team.get(t["id"], []),
+                team_tickets=tickets_by_team.get(t["id"], []),
+            )
+        ]
         if _risky
     ]
     return {

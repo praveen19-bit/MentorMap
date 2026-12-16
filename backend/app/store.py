@@ -104,7 +104,12 @@ _AT_RISK_OPEN_TICKET_STATUSES = ("Open", "In progress", "Escalated")
 _AT_RISK_HIGH_PRIORITIES = ("high", "critical")
 
 
-def compute_at_risk(team: dict[str, Any], store: DataStore) -> tuple[bool, list[str]]:
+def compute_at_risk(
+    team: dict[str, Any],
+    store: DataStore,
+    team_tasks: list[dict[str, Any]] | None = None,
+    team_tickets: list[dict[str, Any]] | None = None,
+) -> tuple[bool, list[str]]:
     """Evaluate the five PRD §11.3 at-risk conditions for one team.
 
     Returns ``(is_at_risk, reasons)``. ``reasons`` is a list of short
@@ -116,8 +121,10 @@ def compute_at_risk(team: dict[str, Any], store: DataStore) -> tuple[bool, list[
     no_update_days = int(getattr(settings, "at_risk_no_update_days", 7) or 7)
     submission_days = int(getattr(settings, "at_risk_submission_deadline_days", 7) or 7)
 
-    team_tasks = [t for t in store.tasks if t.get("teamId") == team_id]
-    team_tickets = [t for t in store.tickets if t.get("teamId") == team_id]
+    if team_tasks is None:
+        team_tasks = [t for t in store.tasks if t.get("teamId") == team_id]
+    if team_tickets is None:
+        team_tickets = [t for t in store.tickets if t.get("teamId") == team_id]
 
     # (a) Any overdue task: due date before today, not Completed.
     today = date.today()
@@ -209,6 +216,40 @@ def annotate_at_risk(team: dict[str, Any]) -> dict[str, Any]:
     return {**team, "atRisk": is_risk, "atRiskReasons": reasons}
 
 
+def group_team_records(
+    tasks: Iterable[dict[str, Any]],
+    tickets: Iterable[dict[str, Any]],
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
+    """Group tasks and tickets by teamId once so batch operations stay O(N)."""
+    tasks_by_team: dict[str, list[dict[str, Any]]] = {}
+    for task in tasks:
+        tid = task.get("teamId")
+        if tid:
+            tasks_by_team.setdefault(tid, []).append(task)
+    tickets_by_team: dict[str, list[dict[str, Any]]] = {}
+    for tck in tickets:
+        tid = tck.get("teamId")
+        if tid:
+            tickets_by_team.setdefault(tid, []).append(tck)
+    return tasks_by_team, tickets_by_team
+
+
+def annotate_teams_at_risk(teams: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Batch-annotate many teams with computed ``atRisk`` / ``atRiskReasons`` in O(N)."""
+    tasks_by_team, tickets_by_team = group_team_records(store.tasks, store.tickets)
+    out: list[dict[str, Any]] = []
+    for team in teams:
+        tid = team["id"]
+        is_risk, reasons = compute_at_risk(
+            team,
+            store,
+            team_tasks=tasks_by_team.get(tid, []),
+            team_tickets=tickets_by_team.get(tid, []),
+        )
+        out.append({**team, "atRisk": is_risk, "atRiskReasons": reasons})
+    return out
+
+
 def _seed_hash(password: str) -> str:
     salt = os.urandom(16).hex()
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
@@ -266,6 +307,7 @@ class DataStore:
         # means "unknown — next save must write". Reset on every reset() so
         # a fresh in-memory seed is never mistaken for already-persisted.
         self._last_saved_hash: Optional[str] = None
+        self._saved_section_hashes: dict[str, str] = {}
         self.settings: dict[str, Any] = {
             "allowedTypes": "jpg,jpeg,png,pdf,xlsx,csv,apk,aab",
             "maxUploadMb": 10,
@@ -392,7 +434,9 @@ class DataStore:
                 return
             else:
                 self._apply_state(saved)
-                self._last_saved_hash = self._state_hash()
+                state = self._export_state()
+                self._saved_section_hashes = self._compute_section_hashes(state)
+                self._last_saved_hash = self._section_map_hash(self._saved_section_hashes)
 
     def _init_empty_production(self) -> None:
         """Initialise a fresh production database with NO demo data.
@@ -432,30 +476,49 @@ class DataStore:
             self.users_by_id[user["id"]] = user
             self.users_by_email[user["email"]] = user
         save_state(self._export_state())
-        self._last_saved_hash = self._state_hash()
+        state = self._export_state()
+        self._saved_section_hashes = self._compute_section_hashes(state)
+        self._last_saved_hash = self._section_map_hash(self._saved_section_hashes)
+
+    @staticmethod
+    def _compute_section_hashes(state: dict[str, Any]) -> dict[str, str]:
+        return {
+            key: hashlib.blake2b(
+                json.dumps(val, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8"),
+                digest_size=16,
+            ).hexdigest()
+            for key, val in state.items()
+        }
+
+    @staticmethod
+    def _section_map_hash(hashes: dict[str, str]) -> str:
+        joined = "|".join(f"{k}:{hashes[k]}" for k in sorted(hashes))
+        return hashlib.blake2b(joined.encode("utf-8"), digest_size=16).hexdigest()
 
     def _state_hash(self) -> str:
         """Deterministic hash of the exported state (for change detection)."""
-        serialized = json.dumps(self._export_state(), sort_keys=True, ensure_ascii=False, default=str)
-        return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+        return self._section_map_hash(self._compute_section_hashes(self._export_state()))
 
     def save_to_db(self) -> None:
-        """Persist the whole state, unless nothing changed since the last write.
-
-        The store is persisted into per-entity tables (see README
-        "Persistence" / ``db.save_state``), so a write rewrites the
-        affected tables; skipping no-op writes (e.g. the
-        persist_mutations middleware firing after a mutation that changed
-        nothing) avoids a pointless DB round-trip per request. Safe with
-        persist_mutations: a real mutation changes the hash, so it is
-        written exactly as before.
-        """
+        """Persist only the changed per-entity tables, skipping no-op writes."""
         with self._lock:
-            state_hash = self._state_hash()
-            if state_hash == self._last_saved_hash:
+            state = self._export_state()
+            new_hashes = self._compute_section_hashes(state)
+            if not self._saved_section_hashes or self._last_saved_hash is None:
+                save_state(state)
+                self._saved_section_hashes = new_hashes
+                self._last_saved_hash = self._section_map_hash(new_hashes)
                 return
-            save_state(self._export_state())
-            self._last_saved_hash = state_hash
+            changed = {
+                k for k, h in new_hashes.items() if h != self._saved_section_hashes.get(k)
+            }
+            if not changed:
+                return
+            db_tables = changed - {"password_reset_tokens"}
+            if db_tables:
+                save_state(state, only_tables=db_tables)
+            self._saved_section_hashes = new_hashes
+            self._last_saved_hash = self._section_map_hash(new_hashes)
 
     def save_partial(self) -> bool:
         """Alias for save_to_db() that reports whether a write happened.

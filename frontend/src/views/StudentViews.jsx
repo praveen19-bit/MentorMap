@@ -11,6 +11,7 @@ import {
   Folder,
   Moon,
   Plus,
+  RefreshCw,
   Search,
   Sun,
   Upload,
@@ -567,11 +568,12 @@ export function StudentTasks() {
 }
 
 export function StudentTickets() {
-  const { workspace, setWorkspace, myTeam, subView, setSubView, say } = useApp();
+  const { workspace, setWorkspace, hydrateWorkspace, myTeam, subView, setSubView, say } = useApp();
   const tm = myTeam;
   const [filter, setFilter] = useState('All');
   const [viewMode, setViewMode] = useState('board');
   const [createOpen, setCreateOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [title, setTitle] = useState('');
   const [cat, setCat] = useState('Mobile SDK');
@@ -580,6 +582,18 @@ export function StudentTickets() {
   const [img, setImg] = useState('');
   const [ticketShake, setTicketShake] = useState(0);
   const [ticketErr, setTicketErr] = useState('');
+
+  const refreshTickets = async () => {
+    setRefreshing(true);
+    try {
+      await hydrateWorkspace();
+      say('Tickets refreshed');
+    } catch (err) {
+      say(err.message || 'Could not refresh tickets', 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   if (!tm && !subView) {
     return (
@@ -598,9 +612,14 @@ export function StudentTickets() {
     }
     return (
       <div className="space-y-4">
-        <Button variant="secondary" size="sm" onClick={() => setSubView(null)}>
-          ← Back to tickets
-        </Button>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <Button variant="secondary" size="sm" onClick={() => setSubView(null)}>
+            ← Back to tickets
+          </Button>
+          <Button variant="secondary" size="sm" onClick={refreshTickets} disabled={refreshing}>
+            <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} /> Refresh
+          </Button>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
           <Card className="space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -685,9 +704,14 @@ export function StudentTickets() {
         title="Support Tickets"
         stats={<StatCard icon={Zap} value={list.length} label="Matching tickets" />}
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="w-4 h-4" /> Create ticket
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={refreshTickets} disabled={refreshing}>
+              <RefreshCw className={cn('w-4 h-4', refreshing && 'animate-spin')} /> Refresh
+            </Button>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="w-4 h-4" /> Create ticket
+            </Button>
+          </div>
         }
       />
 

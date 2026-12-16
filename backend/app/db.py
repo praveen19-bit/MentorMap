@@ -49,6 +49,7 @@ from sqlalchemy import (
     create_engine,
     delete,
     func,
+    insert,
     select,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
@@ -68,15 +69,20 @@ def _normalize_db_url(raw_url: str) -> str:
 
 
 DATABASE_URL = _normalize_db_url(settings.database_url)
-_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+_is_sqlite = DATABASE_URL.startswith("sqlite")
+_connect_args = {"check_same_thread": False} if _is_sqlite else {}
+_engine_kwargs: dict[str, Any] = {
+    "connect_args": _connect_args,
+    "pool_pre_ping": True,
+    "future": True,
+}
+if not _is_sqlite:
+    _engine_kwargs.update({"pool_size": 5, "max_overflow": 10, "pool_recycle": 300})
 
-engine = create_engine(
-    DATABASE_URL,
-    connect_args=_connect_args,
-    pool_pre_ping=True,
-    future=True,
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
+SessionLocal = sessionmaker(
+    bind=engine, autoflush=False, autocommit=False, expire_on_commit=False, future=True
 )
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
 
 
 class Base(DeclarativeBase):
@@ -391,69 +397,119 @@ def state_counts(state: dict[str, Any]) -> dict[str, int]:
     return counts
 
 
-def write_state(session: Any, state: dict[str, Any]) -> None:
-    """Replace every per-entity table's rows with ``state`` (in-session,
-    no commit — the caller owns the transaction).
+def write_state(
+    session: Any,
+    state: dict[str, Any],
+    only_tables: Optional[set[str]] = None,
+) -> None:
+    """Replace per-entity table rows with ``state`` (in-session, no commit).
 
-    Delete-then-insert per table: the store is still written as a whole
-    (same as the old blob rewrite), so a save is atomic and a crash
-    mid-save cannot leave half-old / half-new rows behind.
+    Uses bulk ``insert(model)`` statements instead of row-by-row ORM
+    ``session.add`` calls, and when ``only_tables`` is provided only deletes
+    and rewrites the tables whose data actually changed.
     """
-    for model in _ALL_ROW_MODELS:
-        session.execute(delete(model))
-    session.add(SettingsRow(key="default", payload=_dump(state.get("settings") or {})))
+    target_all = only_tables is None
+    targets = set(only_tables) if only_tables is not None else set()
+    if not target_all and "teams" in targets:
+        targets.add("submissions")
+
+    def should_write(name: str) -> bool:
+        return target_all or name in targets
+
+    if target_all:
+        for model in _ALL_ROW_MODELS:
+            session.execute(delete(model))
+    else:
+        for key, (model, _id_attr, _id_fn, _extras) in _LIST_SPECS.items():
+            if key in targets:
+                session.execute(delete(model))
+        if "settings" in targets:
+            session.execute(delete(SettingsRow))
+        if "audit_logs" in targets:
+            session.execute(delete(AuditLogRow))
+        if "revoked_refresh_jtis" in targets:
+            session.execute(delete(RevokedTokenRow))
+        if "import_batches" in targets:
+            session.execute(delete(ImportBatchRow))
+        if "submissions" in targets:
+            session.execute(delete(SubmissionRow))
+
+    if should_write("settings"):
+        session.execute(
+            insert(SettingsRow),
+            [{"key": "default", "payload": _dump(state.get("settings") or {})}],
+        )
+
     for key, (model, id_attr, id_fn, extras) in _LIST_SPECS.items():
+        if not should_write(key):
+            continue
         seen_ids: set[str] = set()
+        rows: list[dict[str, Any]] = []
         for item in state.get(key) or []:
             if not isinstance(item, dict):
                 continue
             item_id = id_fn(item)
-            if item_id is None:
-                continue
-            # The in-memory lists can hold duplicate ids (the purge test
-            # deliberately plants real rows that share a demo row's id, so
-            # the purge can prove id+name matching). The tables enforce
-            # a primary key, so keep the FIRST row per id — that matches
-            # the store getters (``get_student`` etc. return the first
-            # match) and a later read returns exactly what the API saw.
-            if item_id in seen_ids:
+            if item_id is None or item_id in seen_ids:
                 continue
             seen_ids.add(item_id)
             row_kwargs: dict[str, Any] = {id_attr: item_id, "payload": _dump(item)}
             for col, fn in extras.items():
                 row_kwargs[col] = fn(item)
-            session.add(model(**row_kwargs))
-    for entry in state.get("audit_logs") or []:
-        if not isinstance(entry, dict):
-            continue
-        session.add(
-            AuditLogRow(
-                actor=_str(entry.get("actor")),
-                action=_str(entry.get("action")),
-                entity=_str(entry.get("entity")),
-                payload=_dump(entry),
-            )
-        )
-    for jti in sorted(state.get("revoked_refresh_jtis") or []):
-        session.add(RevokedTokenRow(jti=str(jti), payload=_dump(str(jti))))
-    for batch_id, rows in (state.get("import_batches") or {}).items():
-        session.add(ImportBatchRow(batch_id=str(batch_id), payload=_dump(rows)))
-    seen_teams: set[str] = set()
-    for team in state.get("teams") or []:
-        submission = team.get("submission") if isinstance(team, dict) else None
-        if isinstance(submission, dict) and submission:
-            team_id = str(team.get("id"))
-            if team_id in seen_teams:
-                continue
-            seen_teams.add(team_id)
-            session.add(
-                SubmissionRow(
-                    team_id=team_id,
-                    status=_str(submission.get("status")),
-                    github_url=_str(submission.get("githubUrl")),
-                    payload=_dump(submission),
+            rows.append(row_kwargs)
+        if rows:
+            session.execute(insert(model), rows)
+
+    if should_write("audit_logs"):
+        audit_rows = [
+            {
+                "actor": _str(entry.get("actor")),
+                "action": _str(entry.get("action")),
+                "entity": _str(entry.get("entity")),
+                "payload": _dump(entry),
+            }
+            for entry in (state.get("audit_logs") or [])
+            if isinstance(entry, dict)
+        ]
+        if audit_rows:
+            session.execute(insert(AuditLogRow), audit_rows)
+
+    if should_write("revoked_refresh_jtis"):
+        revoked_rows = [
+            {"jti": str(jti), "payload": _dump(str(jti))}
+            for jti in sorted(state.get("revoked_refresh_jtis") or [])
+        ]
+        if revoked_rows:
+            session.execute(insert(RevokedTokenRow), revoked_rows)
+
+    if should_write("import_batches"):
+        batch_rows = [
+            {"batch_id": str(batch_id), "payload": _dump(rows)}
+            for batch_id, rows in (state.get("import_batches") or {}).items()
+        ]
+        if batch_rows:
+            session.execute(insert(ImportBatchRow), batch_rows)
+
+    if should_write("submissions"):
+        seen_teams: set[str] = set()
+        sub_rows: list[dict[str, Any]] = []
+        for team in state.get("teams") or []:
+            submission = team.get("submission") if isinstance(team, dict) else None
+            if isinstance(submission, dict) and submission:
+                team_id = str(team.get("id"))
+                if team_id in seen_teams:
+                    continue
+                seen_teams.add(team_id)
+                sub_rows.append(
+                    {
+                        "team_id": team_id,
+                        "status": _str(submission.get("status")),
+                        "github_url": _str(submission.get("githubUrl")),
+                        "payload": _dump(submission),
+                    }
                 )
-            )
+        if sub_rows:
+            session.execute(insert(SubmissionRow), sub_rows)
+
     session.flush()
 
 
@@ -546,7 +602,11 @@ def load_state(key: str = "default") -> Optional[dict[str, Any]]:
         return read_state(session)
 
 
-def save_state(data: dict[str, Any], key: str = "default") -> None:
+def save_state(
+    data: dict[str, Any],
+    key: str = "default",
+    only_tables: Optional[set[str]] = None,
+) -> None:
     """Persist a state dict into the per-entity tables (one transaction).
 
     ``key`` is accepted for backwards compatibility with the old blob
@@ -555,5 +615,5 @@ def save_state(data: dict[str, Any], key: str = "default") -> None:
     a migration source / backup only (see module docstring).
     """
     with SessionLocal() as session:
-        write_state(session, data)
+        write_state(session, data, only_tables=only_tables)
         session.commit()

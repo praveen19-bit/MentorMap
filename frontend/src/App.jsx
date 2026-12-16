@@ -108,7 +108,7 @@ function RouteView() {
 }
 
 function RootContent() {
-  const { authMode, user, toast, dismissToast } = useApp();
+  const { authMode, user, restoringSession, toast, dismissToast } = useApp();
   const isApp = authMode === 'app' && !!user;
   return (
     <>
@@ -118,7 +118,14 @@ function RootContent() {
         <i />
         <i />
       </div>
-      {isApp ? (
+      {restoringSession ? (
+        <div className="min-h-[100dvh] grid place-items-center p-4">
+          <div className="glass-card rounded-full px-5 py-3 flex items-center gap-3 text-sm font-medium shadow-md">
+            <span className="w-4 h-4 rounded-full border-2 border-[var(--ink)] border-t-transparent animate-spin" />
+            <span>Restoring session…</span>
+          </div>
+        </div>
+      ) : isApp ? (
         <AppShell>
           <RouteView />
         </AppShell>

@@ -32,7 +32,7 @@ from .security import (
     limiter,
     visible_team_ids,
 )
-from .store import annotate_at_risk, public_task, public_ticket, store
+from .store import annotate_teams_at_risk, public_task, public_ticket, store
 
 # ---------------------------------------------------------------------------
 # Structured (JSON-ish) logging
@@ -261,7 +261,7 @@ def bootstrap(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[
         # Teams carry computed atRisk/atRiskReasons (PRD §11.3 — computed
         # on read, never stored); tasks/tickets carry normalised
         # timestamped history/timeline entries.
-        "teams": [annotate_at_risk(t) for t in store.teams if t["id"] in tids],
+        "teams": annotate_teams_at_risk(t for t in store.teams if t["id"] in tids),
         "tasks": [public_task(t) for t in store.tasks if t["teamId"] in tids],
         "tickets": [public_ticket(t) for t in store.tickets if t["teamId"] in tids],
         "mentors": mentors_list,

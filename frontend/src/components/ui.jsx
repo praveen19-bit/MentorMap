@@ -121,19 +121,19 @@ export function Avatar({ label, title, className }) {
 
 export function StatusPill({ status }) {
   const s = String(status || '').toLowerCase();
-  const tone = ['completed', 'approved', 'accepted', 'resolved', 'closed', 'active'].includes(s)
-    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
-    : ['in progress', 'pending review', 'submitted', 'reviewed', 'changes requested', 'at risk'].includes(s)
-    ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/25'
-    : ['overdue', 'escalated', 'rejected', 'missing', 'high', 'inactive'].includes(s)
-    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/25'
-    : 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/25';
+  const isOk = ['completed', 'approved', 'accepted', 'resolved', 'closed', 'active'].includes(s);
+  const isDanger = ['overdue', 'escalated', 'rejected', 'missing', 'high', 'critical', 'inactive', 'at risk'].includes(s);
+  const isWarn = ['in progress', 'pending review', 'submitted', 'reviewed', 'changes requested'].includes(s);
 
-  const glyph = ['completed', 'approved', 'accepted', 'resolved', 'closed', 'active'].includes(s)
-    ? '✓'
-    : ['overdue', 'escalated', 'rejected', 'missing', 'high', 'inactive'].includes(s)
-    ? '!'
-    : '•';
+  const tone = isOk
+    ? 'bg-emerald-100 text-emerald-800 border-emerald-600/40 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40'
+    : isDanger
+    ? 'bg-red-100 text-red-800 border-red-600/40 dark:bg-red-500/20 dark:text-red-200 dark:border-red-400/40'
+    : isWarn
+    ? 'bg-amber-100 text-amber-900 border-amber-600/45 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40'
+    : 'bg-sky-100 text-sky-900 border-sky-600/35 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-400/40';
+
+  const glyph = isOk ? '✓' : isDanger ? '!' : '•';
 
   return (
     <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap', tone)}>

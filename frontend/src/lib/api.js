@@ -1,8 +1,45 @@
-let authTokens = { token: null, refreshToken: null };
+const SESSION_RT_KEY = 'mdcp-rt';
+const SESSION_HINT_KEY = 'mdcp-has-session';
+
+let authTokens = {
+  token: null,
+  refreshToken: (() => {
+    try {
+      return sessionStorage.getItem(SESSION_RT_KEY) || null;
+    } catch {
+      return null;
+    }
+  })(),
+};
 let onSessionExpired = null;
 
 export function setAuthTokens(token, refreshToken) {
   authTokens = { token: token || null, refreshToken: refreshToken || null };
+  try {
+    if (token || refreshToken) {
+      localStorage.setItem(SESSION_HINT_KEY, '1');
+      if (refreshToken) sessionStorage.setItem(SESSION_RT_KEY, refreshToken);
+    } else {
+      localStorage.removeItem(SESSION_HINT_KEY);
+      sessionStorage.removeItem(SESSION_RT_KEY);
+    }
+  } catch {}
+}
+
+export function getStoredRefreshToken() {
+  try {
+    return authTokens.refreshToken || sessionStorage.getItem(SESSION_RT_KEY) || null;
+  } catch {
+    return authTokens.refreshToken;
+  }
+}
+
+export function hasSessionHint() {
+  try {
+    return Boolean(sessionStorage.getItem(SESSION_RT_KEY) || localStorage.getItem(SESSION_HINT_KEY) === '1');
+  } catch {
+    return Boolean(authTokens.refreshToken);
+  }
 }
 
 export function getAuthToken() {
@@ -38,11 +75,10 @@ export async function api(path, opts = {}) {
       refreshed = null;
     }
     if (refreshed && refreshed.res.ok && refreshed.data.access_token) {
-      authTokens.token = refreshed.data.access_token;
-      if (refreshed.data.refresh_token) authTokens.refreshToken = refreshed.data.refresh_token;
+      setAuthTokens(refreshed.data.access_token, refreshed.data.refresh_token || authTokens.refreshToken);
       out = await call();
     } else {
-      authTokens = { token: null, refreshToken: null };
+      setAuthTokens(null, null);
       onSessionExpired?.();
       throw new Error('Session expired — please sign in again');
     }
@@ -93,11 +129,10 @@ export async function uploadWithProgress(path, formData, onProgress) {
       refreshed = null;
     }
     if (refreshed && refreshed.res.ok && refreshed.data.access_token) {
-      authTokens.token = refreshed.data.access_token;
-      if (refreshed.data.refresh_token) authTokens.refreshToken = refreshed.data.refresh_token;
+      setAuthTokens(refreshed.data.access_token, refreshed.data.refresh_token || authTokens.refreshToken);
       out = await sendXhr();
     } else {
-      authTokens = { token: null, refreshToken: null };
+      setAuthTokens(null, null);
       onSessionExpired?.();
       throw new Error('Session expired — please sign in again');
     }
@@ -127,8 +162,7 @@ export async function downloadFile(path, fallbackName, onProgress) {
       });
       const data = await rr.json().catch(() => ({}));
       if (rr.ok && data.access_token) {
-        authTokens.token = data.access_token;
-        if (data.refresh_token) authTokens.refreshToken = data.refresh_token;
+        setAuthTokens(data.access_token, data.refresh_token || authTokens.refreshToken);
         res = await runFetch();
       }
     } catch {}

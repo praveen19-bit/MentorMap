@@ -16,6 +16,7 @@ import {
   KeyRound,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Settings,
@@ -2160,9 +2161,22 @@ export function AdminMonitoring() {
 }
 
 export function AdminTickets() {
-  const { workspace, setWorkspace, exportCsv, say } = useApp();
+  const { workspace, setWorkspace, hydrateWorkspace, exportCsv, say } = useApp();
   const [viewMode, setViewMode] = useState('board');
   const [selectedTicketId, setSelectedTicketId] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refreshTickets = async () => {
+    setRefreshing(true);
+    try {
+      await hydrateWorkspace();
+      say('Tickets refreshed');
+    } catch (err) {
+      say(err.message || 'Could not refresh tickets', 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const assignees = [...new Set([...workspace.mentors.map((m) => m.name), ...workspace.departments.map((d) => d.head).filter(Boolean)])];
   const activeTicket = workspace.tickets.find((t) => t.id === selectedTicketId) || null;
 
@@ -2187,6 +2201,9 @@ export function AdminTickets() {
         stats={<StatCard icon={Inbox} value={workspace.tickets.length} label="All tickets" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={refreshTickets} disabled={refreshing}>
+              <RefreshCw className={cn('w-4 h-4', refreshing && 'animate-spin')} /> Refresh
+            </Button>
             <SegmentedTabs
               layoutGroupId="adminTicketView"
               value={viewMode}

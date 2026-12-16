@@ -1,5 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api, downloadFile, setAuthTokens, setSessionExpiredHandler } from '../lib/api.js';
+import {
+  api,
+  downloadFile,
+  getStoredRefreshToken,
+  hasSessionHint,
+  setAuthTokens,
+  setSessionExpiredHandler,
+} from '../lib/api.js';
 
 const AppContext = createContext(null);
 
@@ -69,6 +76,7 @@ export function AppProvider({ children }) {
     [],
   );
   const [resolvedTheme, setResolvedTheme] = useState(() => resolveThemeValue(theme));
+  const [restoringSession, setRestoringSession] = useState(() => hasSessionHint());
   const [authMode, setAuthMode] = useState('landing'); // 'landing' | 'login' | 'forgot' | 'first_signin' | 'app'
   const [user, setUser] = useState(null);
   const [route, setRoute] = useState('home');
@@ -157,6 +165,9 @@ export function AppProvider({ children }) {
       await api('/auth/logout', { method: 'POST' });
     } catch {}
     setAuthTokens(null, null);
+    try {
+      sessionStorage.removeItem('mdcp-nav');
+    } catch {}
     setUser(null);
     setWorkspace(INITIAL_WORKSPACE);
     setAuthMode('landing');
@@ -165,12 +176,79 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     setSessionExpiredHandler(() => {
+      try {
+        sessionStorage.removeItem('mdcp-nav');
+      } catch {}
       setUser(null);
       setWorkspace(INITIAL_WORKSPACE);
       setAuthMode('login');
       say('Session expired — please sign in again', 'error');
     });
   }, [say]);
+
+  useEffect(() => {
+    if (authMode === 'app' && user) {
+      try {
+        sessionStorage.setItem('mdcp-nav', JSON.stringify({ route, subView }));
+      } catch {}
+    }
+  }, [authMode, user, route, subView]);
+
+  useEffect(() => {
+    if (!hasSessionHint()) {
+      setRestoringSession(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const rr = await fetch('/api/v1/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: getStoredRefreshToken() || undefined }),
+        });
+        const data = await rr.json().catch(() => ({}));
+        if (!rr.ok || !data.access_token || !data.user) {
+          setAuthTokens(null, null);
+          try {
+            sessionStorage.removeItem('mdcp-nav');
+          } catch {}
+          return;
+        }
+        if (cancelled) return;
+        setAuthTokens(data.access_token, data.refresh_token);
+        const nextUser = { ...data.user, mustChange: data.user.must_change_password };
+        setUser(nextUser);
+        if (nextUser.mustChange) {
+          setAuthMode('first_signin');
+          return;
+        }
+        await hydrateWorkspace();
+        if (cancelled) return;
+        const allowed = ROLE_ROUTES[nextUser.role];
+        let restoredRoute = HOME_ROUTE[nextUser.role] || 'home';
+        let restoredSubView = null;
+        try {
+          const savedNav = JSON.parse(sessionStorage.getItem('mdcp-nav') || 'null');
+          if (savedNav?.route && (!allowed || allowed.has(savedNav.route))) {
+            restoredRoute = savedNav.route;
+            restoredSubView = savedNav.subView || null;
+          }
+        } catch {}
+        setRoute(restoredRoute);
+        setSubView(restoredSubView);
+        setAuthMode('app');
+      } catch {
+        setAuthTokens(null, null);
+      } finally {
+        if (!cancelled) setRestoringSession(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrateWorkspace]);
 
   const signIn = useCallback(
     async (email, password) => {
@@ -289,6 +367,7 @@ export function AppProvider({ children }) {
         theme,
         resolvedTheme,
         setTheme: applyTheme,
+        restoringSession,
         authMode,
         setAuthMode,
         user,

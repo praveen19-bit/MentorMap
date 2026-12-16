@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from ..config import settings
-from ..store import compute_at_risk
+from ..store import compute_at_risk, group_team_records
 
 _KIND_PREFIXES = (
     ("Overdue task", "overdue_task"),
@@ -53,8 +53,15 @@ def build_reminders(store: Any) -> list[dict[str, Any]]:
     now = datetime.now(timezone.utc).isoformat()
     reminders: list[dict[str, Any]] = []
     mentors_by_id = {m["id"]: m for m in store.mentors}
+    tasks_by_team, tickets_by_team = group_team_records(store.tasks, store.tickets)
     for team in store.teams:
-        at_risk, reasons = compute_at_risk(team, store)
+        tid = team["id"]
+        at_risk, reasons = compute_at_risk(
+            team,
+            store,
+            team_tasks=tasks_by_team.get(tid, []),
+            team_tickets=tickets_by_team.get(tid, []),
+        )
         if not at_risk:
             continue
         mentor = mentors_by_id.get(team.get("mentorId") or "")

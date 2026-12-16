@@ -27,6 +27,7 @@ from ..security import (
 from ..services.validation import validate_github_url, validate_whatsapp_url
 from ..store import (
     annotate_at_risk,
+    annotate_teams_at_risk,
     apply_search,
     next_id,
     paginate,
@@ -85,7 +86,7 @@ def list_teams(
     tids = visible_team_ids(current_user)
     items = [t for t in store.teams if t["id"] in tids]
     items = apply_search(items, q, ["id", "name", "dept", "status", "milestone"])
-    return paginate([annotate_at_risk(t) for t in items], page, page_size)
+    return paginate(annotate_teams_at_risk(items), page, page_size)
 
 
 @router.get("/{team_id}")

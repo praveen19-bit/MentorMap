@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Folder, Inbox, Plus, TrendingUp, Upload, User, Users, Zap } from 'lucide-react';
+import { Download, Folder, Inbox, Plus, RefreshCw, TrendingUp, Upload, User, Users, Zap } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { api, downloadFile } from '../lib/api.js';
 import { atRiskReasons, cn, fmtDate, fmtHist, isAtRisk } from '../lib/utils.js';
@@ -584,9 +584,22 @@ export function MentorTeams() {
 }
 
 export function MentorTickets() {
-  const { user, workspace, setWorkspace, say } = useApp();
+  const { user, workspace, setWorkspace, hydrateWorkspace, say } = useApp();
   const [viewMode, setViewMode] = useState('board');
   const [drawerTicketId, setDrawerTicketId] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refreshTickets = async () => {
+    setRefreshing(true);
+    try {
+      await hydrateWorkspace();
+      say('Tickets refreshed');
+    } catch (err) {
+      say(err.message || 'Could not refresh tickets', 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const ids = new Set(workspace.teams.filter((t) => t.mentorId === user?.id).map((t) => t.id));
   const list = workspace.tickets.filter((t) => ids.has(t.teamId));
   const activeDrawerTicket = list.find((t) => t.id === drawerTicketId) || null;
@@ -611,15 +624,20 @@ export function MentorTickets() {
         title="Ticket Queue"
         stats={<StatCard icon={Inbox} value={list.length} label="Tickets" />}
         actions={
-          <SegmentedTabs
-            layoutGroupId="mentorTicketView"
-            value={viewMode}
-            onChange={setViewMode}
-            options={[
-              { v: 'board', t: 'Board' },
-              { v: 'queue', t: 'Queue' },
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={refreshTickets} disabled={refreshing}>
+              <RefreshCw className={cn('w-4 h-4', refreshing && 'animate-spin')} /> Refresh
+            </Button>
+            <SegmentedTabs
+              layoutGroupId="mentorTicketView"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { v: 'board', t: 'Board' },
+                { v: 'queue', t: 'Queue' },
+              ]}
+            />
+          </div>
         }
       />
       {list.length === 0 ? (
@@ -777,7 +795,20 @@ export function MentorSubmissions() {
 }
 
 export function DeptHeadOverview() {
-  const { user, workspace, setWorkspace, myMentor, exportCsv, say } = useApp();
+  const { user, workspace, setWorkspace, hydrateWorkspace, myMentor, exportCsv, say } = useApp();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refreshTickets = async () => {
+    setRefreshing(true);
+    try {
+      await hydrateWorkspace();
+      say('Tickets refreshed');
+    } catch (err) {
+      say(err.message || 'Could not refresh tickets', 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const dept = user?.dept || workspace.departments[0]?.id || 'IT';
   const teams = workspace.teams.filter((t) => t.dept === dept);
   const teamIds = new Set(teams.map((t) => t.id));
@@ -830,7 +861,12 @@ export function DeptHeadOverview() {
         </Card>
 
         <Card className="space-y-3">
-          <h2 className="font-semibold text-base">Escalated Tickets</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold text-base">Escalated Tickets</h2>
+            <Button size="sm" variant="secondary" onClick={refreshTickets} disabled={refreshing}>
+              <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} /> Refresh
+            </Button>
+          </div>
           {escT.length === 0 ? (
             <EmptyState icon={Zap} title="No escalated tickets" />
           ) : (

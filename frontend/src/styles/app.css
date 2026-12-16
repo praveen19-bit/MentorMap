@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
   color-scheme: light;
@@ -10,7 +11,7 @@
   --ink-on-lime: #13171a;
   --blue: #5ba8f0;
   --coral: #f47f5e;
-  --danger: #d9482b;
+  --danger: #dc2626;
   --surface: #f7f9f4;
   --surface-muted: rgba(255, 255, 255, 0.66);
   --pop: #f7f9f4;
@@ -40,7 +41,7 @@
   --ink-on-lime: #13171a;
   --blue: #7cc4fa;
   --coral: #ff8a65;
-  --danger: #ff7a59;
+  --danger: #f87171;
   --surface: #1e2326;
   --surface-muted: rgba(70, 76, 78, 0.55);
   --pop: #1e2326;
