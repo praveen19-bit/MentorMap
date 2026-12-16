@@ -23,7 +23,17 @@ const ADMIN_ROUTES = new Set([
   'adm_submissions',
   'adm_reports',
   'adm_settings',
+  'uploads',
+  'profile',
+  'notifications',
 ]);
+
+const ROLE_ROUTES = {
+  student: new Set(['home', 'team', 'brief', 'tasks', 'tickets', 'resources', 'submissions', 'profile', 'notifications', 'more']),
+  mentor: new Set(['dashboard', 'mentor_teams', 'mentor_tickets', 'mentor_submissions', 'resources', 'uploads', 'profile', 'notifications']),
+  department_head: new Set(['dept_overview', 'dept_teams', 'dept_submissions', 'dept_monitoring', 'dept_reports', 'resources', 'uploads', 'profile', 'notifications']),
+  admin: ADMIN_ROUTES,
+};
 
 const INITIAL_WORKSPACE = {
   settings: { allowedTypes: 'jpg,jpeg,png,pdf,xlsx,csv,apk,aab', maxUploadMb: 10, teamSize: 4 },
@@ -49,6 +59,16 @@ export function AppProvider({ children }) {
       return 'system';
     }
   });
+  const resolveThemeValue = useCallback(
+    (t) =>
+      t === 'system'
+        ? window.matchMedia?.('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light'
+        : t,
+    [],
+  );
+  const [resolvedTheme, setResolvedTheme] = useState(() => resolveThemeValue(theme));
   const [authMode, setAuthMode] = useState('landing'); // 'landing' | 'login' | 'forgot' | 'first_signin' | 'app'
   const [user, setUser] = useState(null);
   const [route, setRoute] = useState('home');
@@ -78,19 +98,18 @@ export function AppProvider({ children }) {
     });
   }, []);
 
-  const applyTheme = useCallback((t) => {
-    setThemeState(t);
-    try {
-      localStorage.setItem('mdcp-theme', t);
-    } catch {}
-    const resolved =
-      t === 'system'
-        ? window.matchMedia?.('(prefers-color-scheme: dark)').matches
-          ? 'dark'
-          : 'light'
-        : t;
-    document.documentElement.dataset.theme = resolved;
-  }, []);
+  const applyTheme = useCallback(
+    (t) => {
+      setThemeState(t);
+      try {
+        localStorage.setItem('mdcp-theme', t);
+      } catch {}
+      const resolved = resolveThemeValue(t);
+      setResolvedTheme(resolved);
+      document.documentElement.dataset.theme = resolved;
+    },
+    [resolveThemeValue],
+  );
 
   useEffect(() => {
     applyTheme(theme);
@@ -178,17 +197,45 @@ export function AppProvider({ children }) {
 
   const go = useCallback(
     (nextRoute, nextSubView = null) => {
-      if (user && ADMIN_ROUTES.has(nextRoute) && user.role !== 'admin') {
-        say('You do not have access to that page', 'error');
-        setRoute(HOME_ROUTE[user.role] || 'home');
-        setSubView(null);
-        return;
+      if (user) {
+        const allowed = ROLE_ROUTES[user.role];
+        if (allowed && !allowed.has(nextRoute)) {
+          say('You do not have access to that page', 'error');
+          setRoute(HOME_ROUTE[user.role] || 'home');
+          setSubView(null);
+          return;
+        }
       }
       setRoute(nextRoute);
       setSubView(nextSubView);
       window.scrollTo?.({ top: 0, behavior: 'auto' });
     },
     [user, say],
+  );
+
+  const scheduleDelete = useCallback(
+    ({ label, runDelete, onRestore, delayMs = 4500 }) => {
+      let undone = false;
+      const timer = setTimeout(async () => {
+        if (undone) return;
+        try {
+          await runDelete?.();
+        } catch (err) {
+          onRestore?.();
+          say(err?.message || 'Delete failed', 'error');
+        }
+      }, delayMs);
+
+      say(label, 'info', {
+        durationMs: delayMs,
+        onUndo: () => {
+          undone = true;
+          clearTimeout(timer);
+          onRestore?.();
+        },
+      });
+    },
+    [say],
   );
 
   const exportCsv = useCallback(
@@ -240,6 +287,7 @@ export function AppProvider({ children }) {
     <AppContext.Provider
       value={{
         theme,
+        resolvedTheme,
         setTheme: applyTheme,
         authMode,
         setAuthMode,
@@ -257,6 +305,7 @@ export function AppProvider({ children }) {
         toast,
         say,
         dismissToast,
+        scheduleDelete,
         pinnedResources,
         togglePinResource,
         searchOpen,

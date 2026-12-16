@@ -47,7 +47,9 @@ import {
   StudentTickets,
 } from './views/StudentViews.jsx';
 import {
+  DeptHeadMonitoring,
   DeptHeadOverview,
+  DeptHeadSubmissions,
   MentorDashboard,
   MentorSubmissions,
   MentorTeams,
@@ -99,6 +101,8 @@ function RouteView() {
   if (route === 'adm_reports') return <ReportsAndAudit />;
   if (route === 'adm_settings') return <AdminSettings />;
   if (route === 'dept_overview' || route === 'dept_teams') return <DeptHeadOverview />;
+  if (route === 'dept_submissions') return <DeptHeadSubmissions />;
+  if (route === 'dept_monitoring') return <DeptHeadMonitoring />;
   if (route === 'dept_reports') return <ReportsAndAudit dept={user?.dept || workspace.departments[0]?.id || 'IT'} />;
   return <StudentHome />;
 }

@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Moon, Sun, Target } from 'lucide-react';
+import { ArrowLeft, Moon, Sun, Target } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { api } from '../lib/api.js';
 import { Button, Card, Input, PasswordInput } from '../components/ui.jsx';
 import { ErrorShake, LandingAppShowcase, OdometerNumber } from '../components/MotionPrimitives.jsx';
 
+let cachedStats = null;
+let cachedHelp = null;
+
 export function LandingAndAuth() {
-  const { authMode, setAuthMode, user, theme, setTheme, signIn, say } = useApp();
-  const [stats, setStats] = useState(null);
-  const [help, setHelp] = useState(null);
+  const { authMode, setAuthMode, user, resolvedTheme, setTheme, signIn, say } = useApp();
+  const [stats, setStats] = useState(cachedStats);
+  const [help, setHelp] = useState(cachedHelp);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,12 +32,32 @@ export function LandingAndAuth() {
   const [firstSaved, setFirstSaved] = useState(false);
 
   useEffect(() => {
-    api('/public/stats')
-      .then((d) => typeof d.total_students === 'number' && setStats(d))
-      .catch(() => {});
-    api('/auth/signin-help')
-      .then((d) => setHelp(d))
-      .catch(() => {});
+    let active = true;
+    const ac = new AbortController();
+    if (!cachedStats) {
+      api('/public/stats', { signal: ac.signal })
+        .then((d) => {
+          if (active && typeof d.total_students === 'number') {
+            cachedStats = d;
+            setStats(d);
+          }
+        })
+        .catch(() => {});
+    }
+    if (!cachedHelp) {
+      api('/auth/signin-help', { signal: ac.signal })
+        .then((d) => {
+          if (active) {
+            cachedHelp = d;
+            setHelp(d);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+      ac.abort();
+    };
   }, []);
 
   if (authMode === 'landing') {
@@ -51,10 +74,10 @@ export function LandingAndAuth() {
             <button
               type="button"
               aria-label="Toggle theme"
-              onClick={() => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')}
+              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
               className="w-10 h-10 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] grid place-items-center cursor-pointer"
             >
-              {document.documentElement.dataset.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
             <Button size="sm" onClick={() => setAuthMode('login')}>
               Sign in
@@ -73,16 +96,20 @@ export function LandingAndAuth() {
                 From first wireframe to a working app, in one portal.
               </h1>
               <p className="text-base text-[var(--mut)] mt-4 mb-6 max-w-[52ch]">
-                MDCP keeps student teams, mentors, and department heads aligned on tasks, support tickets, submissions, and milestone reviews.
+                MentorMap keeps student teams, mentors, and department heads aligned on tasks, support tickets, submissions, and milestone reviews.
               </p>
-              {stats && (
-                <p className="text-xs text-[var(--mut)] mb-6 tabular-nums">
-                  <OdometerNumber value={stats.total_students} /> students ·{' '}
-                  <OdometerNumber value={stats.total_teams} /> teams ·{' '}
-                  <OdometerNumber value={stats.total_mentors} /> mentors ·{' '}
-                  <OdometerNumber value={stats.total_departments} /> departments
-                </p>
-              )}
+              <div className="min-h-[20px] mb-6">
+                {stats ? (
+                  <p className="text-xs font-medium text-[var(--ink)]/80 tabular-nums">
+                    <OdometerNumber value={stats.total_students} /> students ·{' '}
+                    <OdometerNumber value={stats.total_teams} /> teams ·{' '}
+                    <OdometerNumber value={stats.total_mentors} /> mentors ·{' '}
+                    <OdometerNumber value={stats.total_departments} /> departments
+                  </p>
+                ) : (
+                  <span className="inline-block h-3.5 w-64 rounded-full bg-[var(--track)] opacity-60" aria-hidden="true" />
+                )}
+              </div>
               <Button size="lg" onClick={() => setAuthMode('login')}>
                 Sign in to portal
               </Button>
@@ -122,7 +149,7 @@ export function LandingAndAuth() {
 
   if (authMode === 'forgot') {
     return (
-      <div className="min-h-[100dvh] grid place-items-center p-4 page-enter">
+      <main className="min-h-[100dvh] grid place-items-center p-4 page-enter">
         <Card className="w-full max-w-md p-6">
           <div className="flex items-center gap-2 font-display font-bold text-lg mb-4">
             <span className="w-9 h-9 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center">
@@ -172,7 +199,7 @@ export function LandingAndAuth() {
                   }}
                   error={forgotErr}
                   required
-                  placeholder="Full name, you@college.edu, or 2426K0207"
+                  placeholder="Name, you@college.edu, or 1RV23CS014"
                 />
                 <Button type="submit">Request password reset</Button>
                 <Button type="button" variant="secondary" onClick={() => setAuthMode('login')}>
@@ -182,13 +209,13 @@ export function LandingAndAuth() {
             </ErrorShake>
           )}
         </Card>
-      </div>
+      </main>
     );
   }
 
   if (authMode === 'first_signin') {
     return (
-      <div className="min-h-[100dvh] grid place-items-center p-4 page-enter">
+      <main className="min-h-[100dvh] grid place-items-center p-4 page-enter">
         <Card className="w-full max-w-md p-6">
           <div className="inline-flex px-2.5 py-0.5 rounded-full bg-[var(--coral)] text-[#13171A] text-xs font-semibold mb-3">
             First sign-in
@@ -233,12 +260,12 @@ export function LandingAndAuth() {
             </form>
           </ErrorShake>
         </Card>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-[100dvh] grid place-items-center p-4 page-enter">
+    <main className="min-h-[100dvh] grid place-items-center p-4 page-enter">
       <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-8 items-center">
         <div className="hidden lg:block">
           <div className="flex items-center gap-2 font-display font-bold text-xl mb-6">
@@ -258,7 +285,7 @@ export function LandingAndAuth() {
             <button
               type="button"
               onClick={() => setAuthMode('landing')}
-              className="flex items-center gap-2 font-display font-bold text-lg cursor-pointer"
+              className="lg:hidden flex items-center gap-2 font-display font-bold text-lg min-h-[44px] cursor-pointer"
             >
               <span className="w-9 h-9 rounded-xl bg-[var(--lime)] text-[#13171A] grid place-items-center">
                 <Target className="w-4 h-4" />
@@ -267,21 +294,30 @@ export function LandingAndAuth() {
             </button>
             <button
               type="button"
+              onClick={() => setAuthMode('landing')}
+              className="hidden lg:inline-flex items-center gap-1.5 text-xs font-medium text-[var(--mut)] hover:text-[var(--ink)] min-h-[44px] cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Back to home
+            </button>
+            <button
+              type="button"
               aria-label="Toggle theme"
-              onClick={() => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')}
+              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
               className="w-10 h-10 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] grid place-items-center cursor-pointer"
             >
-              {document.documentElement.dataset.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
 
           <h1 className="text-xl font-semibold">Sign in to MentorMap</h1>
-          {stats && (
-            <p className="text-xs text-[var(--mut)] mt-1 tabular-nums">
-              {Number(stats.total_students).toLocaleString()} students · {Number(stats.total_teams).toLocaleString()} teams ·{' '}
-              {Number(stats.total_mentors).toLocaleString()} mentors · {Number(stats.total_departments).toLocaleString()} departments
-            </p>
-          )}
+          <div className="min-h-[18px] mt-1">
+            {stats && (
+              <p className="text-xs text-[var(--ink)]/75 tabular-nums">
+                {Number(stats.total_students).toLocaleString()} students · {Number(stats.total_teams).toLocaleString()} teams ·{' '}
+                {Number(stats.total_mentors).toLocaleString()} mentors · {Number(stats.total_departments).toLocaleString()} departments
+              </p>
+            )}
+          </div>
 
           {help && (
             <details className="mt-3 text-xs text-[var(--mut)] bg-[var(--surface-muted)] rounded-xl p-2.5 border border-[var(--border)]">
@@ -321,7 +357,7 @@ export function LandingAndAuth() {
                   setEmail(e.target.value);
                   if (loginError) setLoginError('');
                 }}
-                placeholder="Your full name, 2426K0207, or you@college.edu"
+                placeholder="Name, email, or 1RV23CS014"
                 required
               />
               <PasswordInput
@@ -339,7 +375,7 @@ export function LandingAndAuth() {
                 <button
                   type="button"
                   onClick={() => setAuthMode('forgot')}
-                  className="text-xs text-[var(--mut)] hover:text-[var(--ink)] underline cursor-pointer"
+                  className="text-xs text-[var(--mut)] hover:text-[var(--ink)] underline min-h-[44px] inline-flex items-center px-1 -ml-1 cursor-pointer"
                 >
                   Forgot password?
                 </button>
@@ -351,6 +387,6 @@ export function LandingAndAuth() {
           </ErrorShake>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

@@ -6,6 +6,7 @@ import {
   Bookmark,
   Calendar,
   CheckSquare,
+  Download,
   ExternalLink,
   Folder,
   Moon,
@@ -18,7 +19,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
-import { api } from '../lib/api.js';
+import { api, downloadFile } from '../lib/api.js';
 import { atRiskReasons, cn, fmtDate, fmtHist, ini, isAtRisk } from '../lib/utils.js';
 import {
   Avatar,
@@ -40,6 +41,7 @@ import {
 import {
   AlertsStackPreview,
   CopyLinkPill,
+  DownloadProgressButton,
   ErrorShake,
   LikeButton,
   MessageComposer,
@@ -388,6 +390,7 @@ export function StudentTasks() {
   const { workspace, setWorkspace, myTeam, subView, setSubView, say } = useApp();
   const tm = myTeam;
   const [st, setSt] = useState('Pending review');
+  const [progVal, setProgVal] = useState(0);
   const [note, setNote] = useState('');
   const [ev, setEv] = useState('');
   const [taskSaved, setTaskSaved] = useState(false);
@@ -397,6 +400,7 @@ export function StudentTasks() {
       const tk = workspace.tasks.find((t) => t.id === subView.id);
       if (tk) {
         setSt(tk.status === 'Pending review' ? 'Pending review' : 'In progress');
+        setProgVal(Number(tk.progress || 0));
         setEv(tk.evidence || '');
       }
     }
@@ -444,7 +448,7 @@ export function StudentTasks() {
                 try {
                   const u = await api(`/tasks/${tk.id}/progress`, {
                     method: 'POST',
-                    body: JSON.stringify({ status: st, note, evidence: ev }),
+                    body: JSON.stringify({ status: st, progress: Number(progVal), note, evidence: ev }),
                   });
                   setWorkspace((prev) => ({
                     ...prev,
@@ -465,9 +469,24 @@ export function StudentTasks() {
                 onValueChange={setSt}
                 options={['Pending review', 'In progress']}
               />
+              <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--mut)]">
+                <span className="flex justify-between">
+                  <span>Completion %</span>
+                  <b className="text-[var(--ink)] tabular-nums">{progVal}%</b>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={progVal}
+                  onChange={(e) => setProgVal(Number(e.target.value))}
+                  className="w-full accent-[var(--lime-deep)] cursor-pointer"
+                />
+              </label>
               <Textarea label="Progress note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you complete?" />
               <Input label="Evidence URL / filename" value={ev} onChange={(e) => setEv(e.target.value)} placeholder="screenshot.png or build.apk" />
-              <Dropzone onUploaded={(res, f) => setEv(res?.url || f.name)} onError={(m) => say(m, 'error')} />
+              <Dropzone teamId={tm?.id || ''} onUploaded={(res, f) => setEv(res?.url || f.name)} onError={(m) => say(m, 'error')} />
               <Button type="submit" success={taskSaved} successLabel="Updated!">Submit progress update</Button>
             </form>
           </Card>
@@ -777,7 +796,7 @@ export function StudentTickets() {
             </div>
             <Textarea label="Description" value={desc} onChange={(e) => setDesc(e.target.value)} required />
             <Input label="Image attachment" value={img} onChange={(e) => setImg(e.target.value)} placeholder="screenshot.png" />
-            <Dropzone accept="image/*" onUploaded={(res, f) => setImg(res?.url || f.name)} onError={(m) => say(m, 'error')} />
+            <Dropzone teamId={tm?.id || ''} accept="image/*" onUploaded={(res, f) => setImg(res?.url || f.name)} onError={(m) => say(m, 'error')} />
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
               <Button type="submit">Submit ticket</Button>
@@ -790,7 +809,7 @@ export function StudentTickets() {
 }
 
 export function ResourcesView({ canManage = false, embedded = false }) {
-  const { workspace, setWorkspace, hydrateWorkspace, pinnedResources, togglePinResource, say } = useApp();
+  const { user, workspace, setWorkspace, hydrateWorkspace, pinnedResources, togglePinResource, scheduleDelete, say } = useApp();
   const [cat, setCat] = useState('All');
   const [stage, setStage] = useState('All');
   const [addOpen, setAddOpen] = useState(false);
@@ -800,6 +819,12 @@ export function ResourcesView({ canManage = false, embedded = false }) {
   const [rCat, setRCat] = useState('Mobile SDK');
   const [rStage, setRStage] = useState('Foundation');
   const [rUrl, setRUrl] = useState('https://');
+  const [rStatus, setRStatus] = useState('published');
+  const [rUploadId, setRUploadId] = useState('');
+
+  const canEditResource = (r) =>
+    user?.role === 'admin' ||
+    (canManage && (r.created_by === user?.id || r.by === user?.name));
 
   const openResModal = (r = null) => {
     setEditRes(r);
@@ -807,32 +832,27 @@ export function ResourcesView({ canManage = false, embedded = false }) {
     setRCat(r?.category || 'Mobile SDK');
     setRStage(r?.stage || 'Foundation');
     setRUrl(r?.url || 'https://');
+    setRStatus(r?.status || 'published');
+    setRUploadId(r?.uploadId || '');
     setAddOpen(true);
   };
 
   const deleteResourceWithUndo = (r) => {
-    const snapshot = workspace.resources;
     setWorkspace((prev) => ({
       ...prev,
       resources: prev.resources.filter((x) => x.id !== r.id),
     }));
-    let undone = false;
-    const timer = setTimeout(async () => {
-      if (undone) return;
-      try {
+    scheduleDelete({
+      label: `Removed "${r.title}"`,
+      runDelete: async () => {
         await api(`/resources/${r.id}`, { method: 'DELETE' });
-      } catch (err) {
-        setWorkspace((prev) => ({ ...prev, resources: snapshot }));
-        say(err.message || 'Could not delete resource', 'error');
-      }
-    }, 4500);
-
-    say(`Removed "${r.title}"`, 'info', {
-      durationMs: 4500,
-      onUndo: () => {
-        undone = true;
-        clearTimeout(timer);
-        setWorkspace((prev) => ({ ...prev, resources: snapshot }));
+        await hydrateWorkspace();
+      },
+      onRestore: () => {
+        setWorkspace((prev) => ({
+          ...prev,
+          resources: prev.resources.some((x) => x.id === r.id) ? prev.resources : [r, ...prev.resources],
+        }));
       },
     });
   };
@@ -907,16 +927,21 @@ export function ResourcesView({ canManage = false, embedded = false }) {
               <div className="flex flex-wrap gap-1.5">
                 <span className="px-2.5 py-0.5 rounded-full text-xs bg-[var(--surface-muted)] border border-[var(--border)]">{r.category}</span>
                 <span className="px-2.5 py-0.5 rounded-full text-xs bg-[var(--surface-muted)] border border-[var(--border)]">{r.stage}</span>
+                {r.status === 'draft' && (
+                  <span className="px-2.5 py-0.5 rounded-full text-xs bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-semibold">
+                    Draft
+                  </span>
+                )}
               </div>
               <h3 className="font-semibold text-base">{r.title}</h3>
-              <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+              <div className="mt-auto flex items-center justify-between gap-2 pt-2 flex-wrap">
                 <span className="text-xs text-[var(--mut)]">By {r.by}</span>
                 <div className="flex items-center gap-2 flex-wrap">
                   <PinTrayButton
                     pinned={pinnedResources.includes(r.id)}
                     onToggle={() => togglePinResource(r.id)}
                   />
-                  {canManage && (
+                  {canEditResource(r) && (
                     <>
                       <Button size="sm" variant="secondary" onClick={() => openResModal(r)}>Edit</Button>
                       <TrashDeleteButton
@@ -925,11 +950,22 @@ export function ResourcesView({ canManage = false, embedded = false }) {
                       />
                     </>
                   )}
-                  <a href={r.url} target="_blank" rel="noopener noreferrer">
-                    <Button size="sm" variant="dark">
-                      Open <ExternalLink className="w-3.5 h-3.5" />
-                    </Button>
-                  </a>
+                  {r.uploadId && (
+                    <DownloadProgressButton
+                      size="sm"
+                      variant="secondary"
+                      onDownload={(onP) => downloadFile(`/uploads/${r.uploadId}`, `${r.title || 'resource'}.bin`, onP)}
+                    >
+                      <Download className="w-3.5 h-3.5" /> File
+                    </DownloadProgressButton>
+                  )}
+                  {r.url && r.url !== '#' && (
+                    <a href={r.url} target="_blank" rel="noopener noreferrer">
+                      <Button size="sm" variant="dark">
+                        Open <ExternalLink className="w-3.5 h-3.5" />
+                      </Button>
+                    </a>
+                  )}
                 </div>
               </div>
             </Card>
@@ -943,22 +979,31 @@ export function ResourcesView({ canManage = false, embedded = false }) {
           onSubmit={async (e) => {
             e.preventDefault();
             try {
+              const payload = {
+                title: rTitle,
+                category: rCat,
+                stage: rStage,
+                url: rUrl || '#',
+                status: rStatus,
+                uploadId: rUploadId || '',
+              };
               if (editRes) {
                 await api(`/resources/${editRes.id}`, {
                   method: 'PATCH',
-                  body: JSON.stringify({ title: rTitle, category: rCat, stage: rStage, url: rUrl }),
+                  body: JSON.stringify(payload),
                 });
                 await hydrateWorkspace();
                 say('Resource updated');
               } else {
                 const r = await api('/resources', {
                   method: 'POST',
-                  body: JSON.stringify({ title: rTitle, category: rCat, stage: rStage, url: rUrl }),
+                  body: JSON.stringify(payload),
                 });
                 setWorkspace((prev) => ({ ...prev, resources: [r, ...prev.resources] }));
                 say('Resource published');
               }
               setRTitle('');
+              setRUploadId('');
               setEditRes(null);
               setAddOpen(false);
             } catch (err) {
@@ -967,14 +1012,27 @@ export function ResourcesView({ canManage = false, embedded = false }) {
           }}
         >
           <Input label="Title" value={rTitle} onChange={(e) => setRTitle(e.target.value)} required />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <SelectField label="Category" value={rCat} onValueChange={setRCat} options={['Mobile SDK', 'API / Backend', 'Architecture', 'Deployment']} />
             <SelectField label="Stage" value={rStage} onValueChange={setRStage} options={['Foundation', 'UI & State', 'Backend & API', 'Testing & Release']} />
+            <SelectField
+              label="Visibility"
+              value={rStatus}
+              onValueChange={setRStatus}
+              options={[
+                { v: 'published', t: 'Published' },
+                { v: 'draft', t: 'Draft (only me & admin)' },
+              ]}
+            />
           </div>
-          <Input label="URL" value={rUrl} onChange={(e) => setRUrl(e.target.value)} required />
+          <Input label="URL" value={rUrl} onChange={(e) => setRUrl(e.target.value)} />
+          <div className="space-y-1">
+            <span className="text-xs font-medium text-[var(--mut)]">Attach file (optional)</span>
+            <Dropzone onUploaded={(res) => setRUploadId(res?.id || '')} onError={(m) => say(m, 'error')} />
+          </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button type="submit">Publish</Button>
+            <Button type="submit">{editRes ? 'Save changes' : 'Publish'}</Button>
           </div>
         </form>
       </Modal>
@@ -985,7 +1043,8 @@ export function ResourcesView({ canManage = false, embedded = false }) {
 export function StudentSubmissions() {
   const { workspace, setWorkspace, myTeam, say } = useApp();
   const tm = myTeam;
-  const sub = tm?.submission;
+  const sub = tm?.submission || {};
+  const isAccepted = sub.status === 'Accepted';
 
   const [gh, setGh] = useState(sub?.githubUrl || '');
   const [source, setSource] = useState(!!sub?.source);
@@ -997,6 +1056,20 @@ export function StudentSubmissions() {
   const [aabFileId, setAabFileId] = useState(sub?.aabFileId || '');
   const [docsFileId, setDocsFileId] = useState(sub?.docsFileId || '');
   const [subSaved, setSubSaved] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+
+  useEffect(() => {
+    const s = tm?.submission || {};
+    setGh(s.githubUrl || '');
+    setSource(!!s.source);
+    setApk(!!s.apk);
+    setAab(!!s.aab);
+    setDocs(!!s.docs);
+    setDemoVideo(s.demoVideo || '');
+    setApkFileId(s.apkFileId || '');
+    setAabFileId(s.aabFileId || '');
+    setDocsFileId(s.docsFileId || '');
+  }, [tm?.id, tm?.submission]);
 
   if (!tm) {
     return (
@@ -1009,17 +1082,30 @@ export function StudentSubmissions() {
 
   return (
     <>
-      <PageHeader title="Project Submissions" stats={<StatCard icon={Upload} value={sub.status} label="Current status" />} />
+      <PageHeader title="Project Submissions" stats={<StatCard icon={Upload} value={sub?.status || 'Missing'} label="Current status" />} />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
         <Card className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-base">Deliverables checklist</h2>
-            <StatusPill status={sub.status} />
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 className="font-semibold text-base">Deliverables checklist</h2>
+              {sub.version && (
+                <div className="text-[11px] text-[var(--mut)]">
+                  Version v{sub.version}{sub.submitted_at ? ` · Updated ${fmtDate(sub.submitted_at)}` : ''}
+                </div>
+              )}
+            </div>
+            <StatusPill status={sub?.status || 'Missing'} />
           </div>
+          {isAccepted && (
+            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs font-medium text-emerald-800 dark:text-emerald-200">
+              Submission Accepted — this checklist is locked. Contact your mentor if you need to open a new revision.
+            </div>
+          )}
           <form
             className="space-y-3"
             onSubmit={async (e) => {
               e.preventDefault();
+              if (isAccepted) return;
               try {
                 const u = await api(`/submissions/${tm.id}`, {
                   method: 'PUT',
@@ -1047,33 +1133,106 @@ export function StudentSubmissions() {
               }
             }}
           >
-            <Input label="GitHub repository URL" value={gh} onChange={(e) => setGh(e.target.value)} placeholder="https://github.com/…" />
+            <div className="space-y-2">
+              <Input label="GitHub repository URL" value={gh} onChange={(e) => setGh(e.target.value)} disabled={isAccepted} placeholder="https://github.com/…" />
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  loading={verifying}
+                  disabled={!gh.trim()}
+                  onClick={async () => {
+                    setVerifying(true);
+                    try {
+                      const check = await api(`/submissions/${tm.id}/verify-github`, {
+                        method: 'POST',
+                        body: JSON.stringify({ githubUrl: gh.trim() }),
+                      });
+                      setWorkspace((prev) => ({
+                        ...prev,
+                        teams: prev.teams.map((x) =>
+                          x.id === tm.id ? { ...x, submission: { ...x.submission, githubCheck: check } } : x,
+                        ),
+                      }));
+                      if (check.verified) {
+                        setSource(true);
+                        say('GitHub repository verified');
+                      } else {
+                        say(`GitHub check: ${check.reason || 'not verified'}`, 'error');
+                      }
+                    } catch (err) {
+                      say(err.message, 'error');
+                    } finally {
+                      setVerifying(false);
+                    }
+                  }}
+                >
+                  Verify GitHub repo
+                </Button>
+                {sub.githubCheck && (
+                  <span
+                    className={cn(
+                      'px-2.5 py-0.5 rounded-full text-[11px] font-semibold border',
+                      sub.githubCheck.verified
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                        : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30',
+                    )}
+                  >
+                    {sub.githubCheck.verified ? 'GitHub Verified ✓' : sub.githubCheck.reason || 'Unverified'}
+                  </span>
+                )}
+              </div>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <ToggleSwitch checked={source} onCheckedChange={setSource} label="Source link verified" />
-              <ToggleSwitch checked={apk} onCheckedChange={setApk} label="Release APK uploaded" />
-              <ToggleSwitch checked={aab} onCheckedChange={setAab} label="Signed AAB uploaded" />
-              <ToggleSwitch checked={docs} onCheckedChange={setDocs} label="Technical docs (PDF)" />
+              <ToggleSwitch checked={source} onCheckedChange={setSource} disabled={isAccepted} label="Source link verified" />
+              <ToggleSwitch checked={apk} onCheckedChange={setApk} disabled={isAccepted} label="Release APK uploaded" />
+              <ToggleSwitch checked={aab} onCheckedChange={setAab} disabled={isAccepted} label="Signed AAB uploaded" />
+              <ToggleSwitch checked={docs} onCheckedChange={setDocs} disabled={isAccepted} label="Technical docs (PDF)" />
             </div>
-            <Input label="Demo video URL" value={demoVideo} onChange={(e) => setDemoVideo(e.target.value)} placeholder="https://…" />
+            <Input label="Demo video URL" value={demoVideo} onChange={(e) => setDemoVideo(e.target.value)} disabled={isAccepted} placeholder="https://…" />
             <div className="space-y-1">
-              <span className="text-xs font-medium text-[var(--mut)]">Release APK</span>
-              <Dropzone accept=".apk" onUploaded={(res) => { setApkFileId(res?.id || ''); setApk(true); }} onError={(m) => say(m, 'error')} />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--mut)]">Release APK</span>
+                {apkFileId && (
+                  <DownloadProgressButton size="sm" variant="secondary" onDownload={(onP) => downloadFile(`/uploads/${apkFileId}`, `${tm.id}-release.apk`, onP)}>
+                    <Download className="w-3 h-3" /> Current APK
+                  </DownloadProgressButton>
+                )}
+              </div>
+              {!isAccepted && <Dropzone teamId={tm.id} accept=".apk" onUploaded={(res) => { setApkFileId(res?.id || ''); setApk(true); }} onError={(m) => say(m, 'error')} />}
             </div>
             <div className="space-y-1">
-              <span className="text-xs font-medium text-[var(--mut)]">Signed AAB</span>
-              <Dropzone accept=".aab" onUploaded={(res) => { setAabFileId(res?.id || ''); setAab(true); }} onError={(m) => say(m, 'error')} />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--mut)]">Signed AAB</span>
+                {aabFileId && (
+                  <DownloadProgressButton size="sm" variant="secondary" onDownload={(onP) => downloadFile(`/uploads/${aabFileId}`, `${tm.id}-release.aab`, onP)}>
+                    <Download className="w-3 h-3" /> Current AAB
+                  </DownloadProgressButton>
+                )}
+              </div>
+              {!isAccepted && <Dropzone teamId={tm.id} accept=".aab" onUploaded={(res) => { setAabFileId(res?.id || ''); setAab(true); }} onError={(m) => say(m, 'error')} />}
             </div>
             <div className="space-y-1">
-              <span className="text-xs font-medium text-[var(--mut)]">Documentation (PDF)</span>
-              <Dropzone accept=".pdf,.doc,.docx" onUploaded={(res) => { setDocsFileId(res?.id || ''); setDocs(true); }} onError={(m) => say(m, 'error')} />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--mut)]">Documentation (PDF)</span>
+                {docsFileId && (
+                  <DownloadProgressButton size="sm" variant="secondary" onDownload={(onP) => downloadFile(`/uploads/${docsFileId}`, `${tm.id}-docs.pdf`, onP)}>
+                    <Download className="w-3 h-3" /> Current PDF
+                  </DownloadProgressButton>
+                )}
+              </div>
+              {!isAccepted && <Dropzone teamId={tm.id} accept=".pdf,.doc,.docx" onUploaded={(res) => { setDocsFileId(res?.id || ''); setDocs(true); }} onError={(m) => say(m, 'error')} />}
             </div>
-            <Button type="submit" success={subSaved} successLabel="Saved!">Update submission</Button>
+            <Button type="submit" disabled={isAccepted} success={subSaved} successLabel="Saved!">
+              {isAccepted ? 'Accepted & locked' : 'Update submission'}
+            </Button>
           </form>
         </Card>
 
         <Card className="space-y-2">
           <h2 className="font-semibold text-base">Review feedback</h2>
-          <p className="text-sm text-[var(--mut)]">{sub.feedback || 'No feedback recorded yet.'}</p>
+          <p className="text-sm text-[var(--mut)]">{sub?.feedback || 'No feedback recorded yet.'}</p>
         </Card>
       </div>
     </>
@@ -1229,7 +1388,7 @@ export function StudentProfile() {
 }
 
 export function NotificationsView() {
-  const { workspace, setWorkspace, theme, setTheme, say } = useApp();
+  const { workspace, setWorkspace, resolvedTheme, setTheme, say } = useApp();
   const unread = workspace.notifications.filter((n) => n.unread).length;
 
   useEffect(() => {
@@ -1297,10 +1456,10 @@ export function NotificationsView() {
             </span>
           </div>
           <ToggleSwitch
-            checked={document.documentElement.dataset.theme === 'dark'}
+            checked={resolvedTheme === 'dark'}
             onCheckedChange={(on) => setTheme(on ? 'dark' : 'light')}
             label="Dark mode"
-            description={document.documentElement.dataset.theme === 'dark' ? 'On · Dark frosted surface' : 'Off · Light frosted surface'}
+            description={resolvedTheme === 'dark' ? 'On · Dark frosted surface' : 'Off · Light frosted surface'}
             iconOn={Moon}
             iconOff={Sun}
           />

@@ -4,7 +4,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Select from '@radix-ui/react-select';
 import { AlertCircle, Check, ChevronDown, Eye, EyeOff, FileText, Loader2, RotateCcw, Upload, X } from 'lucide-react';
-import { uploadWithProgress } from '../lib/api.js';
+import { downloadFile, uploadWithProgress } from '../lib/api.js';
 import { avatarBg, cn } from '../lib/utils.js';
 import { OdometerNumber } from './MotionPrimitives.jsx';
 
@@ -416,7 +416,7 @@ export function PasswordInput({ label, error, ...props }) {
   );
 }
 
-export function Dropzone({ accept, label = 'Drag & drop file here, or click to browse', onUploaded, onError }) {
+export function Dropzone({ accept, teamId = '', label = 'Drag & drop file here, or click to browse', onUploaded, onError }) {
   const inputRef = useRef(null);
   const [over, setOver] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -434,9 +434,10 @@ export function Dropzone({ accept, label = 'Drag & drop file here, or click to b
     try {
       const fd = new FormData();
       fd.append('file', file);
+      if (teamId) fd.append('teamId', teamId);
       const res = await uploadWithProgress('/uploads', fd, (p) => setPct(p));
       setPct(100);
-      setInfo({ name: file.name, kb, ext, url: res?.url });
+      setInfo({ id: res?.id, name: file.name, kb, ext, url: res?.url });
       onUploaded?.(res, file);
     } catch (err) {
       onError?.(err.message || 'Upload failed');
@@ -511,16 +512,17 @@ export function Dropzone({ accept, label = 'Drag & drop file here, or click to b
                 </span>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold truncate">
-                    {info?.url ? (
-                      <a
-                        href={info.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="underline"
+                    {info?.id ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          downloadFile(`/uploads/${info.id}`, info.name).catch((err) => onError?.(err.message));
+                        }}
+                        className="underline cursor-pointer text-left"
                       >
                         {(activeFile || info).name}
-                      </a>
+                      </button>
                     ) : (
                       (activeFile || info).name
                     )}
@@ -599,7 +601,7 @@ export function Toast({ toast, onDismiss }) {
           transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
           role={toast.isError ? 'alert' : 'status'}
           className={cn(
-            'fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[150] max-w-[calc(100%-24px)] overflow-hidden rounded-full shadow-xl border text-sm font-medium',
+            'fixed bottom-[88px] md:bottom-6 left-1/2 -translate-x-1/2 z-[150] max-w-[calc(100%-24px)] overflow-hidden rounded-full shadow-xl border text-sm font-medium',
             toast.onUndo
               ? 'bg-[#13171A] text-white border-white/15 pl-4 pr-2.5 py-2'
               : toast.isError

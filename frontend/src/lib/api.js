@@ -111,9 +111,28 @@ export async function uploadWithProgress(path, formData, onProgress) {
 
 export async function downloadFile(path, fallbackName, onProgress) {
   onProgress?.(12);
-  const headers = {};
-  if (authTokens.token) headers.Authorization = 'Bearer ' + authTokens.token;
-  const res = await fetch('/api/v1' + path, { credentials: 'include', headers });
+  const runFetch = () => {
+    const headers = {};
+    if (authTokens.token) headers.Authorization = 'Bearer ' + authTokens.token;
+    return fetch('/api/v1' + path, { credentials: 'include', headers });
+  };
+  let res = await runFetch();
+  if (res.status === 401) {
+    try {
+      const rr = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: authTokens.refreshToken || undefined }),
+      });
+      const data = await rr.json().catch(() => ({}));
+      if (rr.ok && data.access_token) {
+        authTokens.token = data.access_token;
+        if (data.refresh_token) authTokens.refreshToken = data.refresh_token;
+        res = await runFetch();
+      }
+    } catch {}
+  }
   if (!res.ok) {
     let msg = `Download failed (${res.status})`;
     try {

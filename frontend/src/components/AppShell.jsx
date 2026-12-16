@@ -67,10 +67,14 @@ function getNavConfig(role) {
     return {
       primary: [
         { id: 'dept_overview', label: 'Overview', icon: BarChart3 },
-        { id: 'dept_teams', label: 'Teams', icon: Users },
+        { id: 'dept_submissions', label: 'Submissions', icon: Upload },
+        { id: 'dept_monitoring', label: 'Milestones', icon: TrendingUp },
+        { id: 'resources', label: 'Resources', icon: Folder },
         { id: 'dept_reports', label: 'Reports', icon: Download },
       ],
-      more: [],
+      more: [
+        { id: 'uploads', label: 'File Uploads', icon: Folder },
+      ],
     };
   }
   return {
@@ -100,6 +104,7 @@ export function AppShell({ children }) {
     route,
     go,
     theme,
+    resolvedTheme,
     setTheme,
     workspace,
     setWorkspace,
@@ -128,9 +133,10 @@ export function AppShell({ children }) {
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    const teamRoute = user?.role === 'student' ? 'team' : user?.role === 'mentor' ? 'mentor_teams' : 'adm_teams';
-    const stuRoute = user?.role === 'admin' ? 'adm_students' : 'home';
-    const tckRoute = user?.role === 'student' ? 'tickets' : user?.role === 'mentor' ? 'mentor_tickets' : 'adm_tickets';
+    const role = user?.role;
+    const teamRoute = role === 'student' ? 'team' : role === 'mentor' ? 'mentor_teams' : role === 'department_head' ? 'dept_overview' : 'adm_teams';
+    const stuRoute = role === 'admin' ? 'adm_students' : teamRoute;
+    const tckRoute = role === 'student' ? 'tickets' : role === 'mentor' ? 'mentor_tickets' : role === 'department_head' ? 'dept_overview' : 'adm_tickets';
     return [
       ...workspace.teams
         .filter((t) => `${t.id} ${t.name}`.toLowerCase().includes(q))
@@ -202,13 +208,45 @@ export function AppShell({ children }) {
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content side="right" sideOffset={12} className="z-[120] min-w-[180px] rounded-2xl bg-[var(--pop)] border border-[var(--border)] p-1.5 shadow-xl">
-              {user?.role !== 'admin' && (
+              {user?.role === 'student' && (
                 <DropdownMenu.Item
                   onSelect={() => go('tickets')}
                   className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm hover:bg-[var(--track)] cursor-pointer outline-none"
                 >
                   <Zap className="w-4 h-4" /> New ticket
                 </DropdownMenu.Item>
+              )}
+              {user?.role === 'mentor' && (
+                <>
+                  <DropdownMenu.Item
+                    onSelect={() => go('dashboard')}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm hover:bg-[var(--track)] cursor-pointer outline-none"
+                  >
+                    <CheckSquare className="w-4 h-4" /> Dashboard &amp; tasks
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    onSelect={() => go('resources')}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm hover:bg-[var(--track)] cursor-pointer outline-none"
+                  >
+                    <Folder className="w-4 h-4" /> Learning resources
+                  </DropdownMenu.Item>
+                </>
+              )}
+              {user?.role === 'department_head' && (
+                <>
+                  <DropdownMenu.Item
+                    onSelect={() => go('dept_submissions')}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm hover:bg-[var(--track)] cursor-pointer outline-none"
+                  >
+                    <Upload className="w-4 h-4" /> Submission reviews
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    onSelect={() => go('dept_monitoring')}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm hover:bg-[var(--track)] cursor-pointer outline-none"
+                  >
+                    <TrendingUp className="w-4 h-4" /> Milestones
+                  </DropdownMenu.Item>
+                </>
               )}
               {user?.role === 'admin' && (
                 <DropdownMenu.Item
@@ -227,13 +265,46 @@ export function AppShell({ children }) {
           whileTap={{ scale: 0.94 }}
           transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
           type="button"
-          title={user?.role === 'student' ? 'My team' : user?.role === 'mentor' ? 'My teams' : 'Overview'}
+          title={
+            user?.role === 'student'
+              ? 'My team'
+              : user?.role === 'mentor'
+              ? 'My teams'
+              : user?.role === 'department_head'
+              ? 'Department overview'
+              : 'Overview'
+          }
           aria-label="Quick links"
-          onClick={() => go(user?.role === 'student' ? 'team' : user?.role === 'mentor' ? 'mentor_teams' : 'overview')}
+          onClick={() =>
+            go(
+              user?.role === 'student'
+                ? 'team'
+                : user?.role === 'mentor'
+                ? 'mentor_teams'
+                : user?.role === 'department_head'
+                ? 'dept_overview'
+                : 'overview',
+            )
+          }
           className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
         >
           <Star className="w-4 h-4" />
         </motion.button>
+
+        {(user?.role === 'admin' || user?.role === 'department_head') && (
+          <motion.button
+            whileHover={{ scale: 1.16 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
+            type="button"
+            title="Export CSV"
+            aria-label="Export CSV"
+            onClick={() => exportCsv('teams')}
+            className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+          </motion.button>
+        )}
 
         <hr className="w-6 border-t border-[var(--border)] my-1" />
 
@@ -244,10 +315,10 @@ export function AppShell({ children }) {
           type="button"
           title="Toggle theme"
           aria-label="Toggle theme"
-          onClick={() => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')}
+          onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
           className="w-10 h-10 rounded-full grid place-items-center hover:bg-[var(--track)] transition-colors cursor-pointer"
         >
-          {document.documentElement.dataset.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          {resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </motion.button>
       </aside>
 
@@ -454,7 +525,7 @@ export function AppShell({ children }) {
                     <Shield className="w-4 h-4" /> Users & passwords
                   </DropdownMenu.Item>
                 )}
-                {user?.role !== 'student' && (
+                {(user?.role === 'admin' || user?.role === 'department_head') && (
                   <DropdownMenu.Item
                     onSelect={() => exportCsv('teams')}
                     className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm hover:bg-[var(--track)] focus:bg-[var(--track)] cursor-pointer outline-none"

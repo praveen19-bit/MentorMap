@@ -277,7 +277,7 @@ button, a, input, select, textarea {
   margin: 12px 0 10px;
 }
 .mm-kv span { font-size: 11px; color: var(--mut); display: block; }
-.mm-kv b { font-weight: 600; font-size: 14px; display: block; truncate: true; }
+.mm-kv b { font-weight: 600; font-size: 14px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

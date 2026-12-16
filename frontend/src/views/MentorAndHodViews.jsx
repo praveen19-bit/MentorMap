@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { Download, Folder, Inbox, Plus, Upload, User, Users, Zap } from 'lucide-react';
+import { Download, Folder, Inbox, Plus, TrendingUp, Upload, User, Users, Zap } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
-import { api } from '../lib/api.js';
+import { api, downloadFile } from '../lib/api.js';
 import { atRiskReasons, cn, fmtDate, fmtHist, isAtRisk } from '../lib/utils.js';
 import {
   Button,
   Card,
   EmptyState,
+  FilterMenu,
   Input,
   Modal,
   PageHeader,
@@ -37,7 +38,7 @@ export function MilestoneReviewBlock({ team }) {
     try {
       const u = await api(`/milestones/${mid}/review`, {
         method: 'POST',
-        body: JSON.stringify({ teamId: team.id, decision, note: notes[mid] || '' }),
+        body: JSON.stringify({ teamId: team.id, decision, comment: notes[mid] || '' }),
       });
       setWorkspace((prev) => ({
         ...prev,
@@ -62,7 +63,7 @@ export function MilestoneReviewBlock({ team }) {
             : raw === 'changes_requested'
             ? 'Changes requested'
             : 'Pending';
-        const note = rev && typeof rev === 'object' ? rev.note : '';
+        const note = rev && typeof rev === 'object' ? (rev.comment ?? rev.note ?? '') : '';
         return (
           <div key={m.id} className="p-3 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -72,17 +73,17 @@ export function MilestoneReviewBlock({ team }) {
               </div>
               <StatusPill status={st} />
             </div>
-            {note && <div className="text-xs text-[var(--mut)]">Note: {note}</div>}
+            {note && <div className="text-xs text-[var(--mut)]">Comment: {note}</div>}
             <div className="flex flex-wrap items-center gap-2">
               <input
                 value={notes[m.id] || ''}
                 onChange={(e) => setNotes((p) => ({ ...p, [m.id]: e.target.value }))}
-                placeholder="Review note (optional)"
+                placeholder="Review comment (optional)"
                 className="flex-1 min-w-[160px] min-h-[38px] px-3 py-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs outline-none"
               />
-              <Button size="sm" onClick={() => submitReview(m.id, 'approved')}>Approve</Button>
-              <Button size="sm" variant="secondary" onClick={() => submitReview(m.id, 'changes_requested')}>Request changes</Button>
-              <Button size="sm" variant="danger" onClick={() => submitReview(m.id, 'rejected')}>Reject</Button>
+              <Button size="sm" onClick={() => submitReview(m.id, 'approve')}>Approve</Button>
+              <Button size="sm" variant="secondary" onClick={() => submitReview(m.id, 'request_changes')}>Request changes</Button>
+              <Button size="sm" variant="danger" onClick={() => submitReview(m.id, 'reject')}>Reject</Button>
             </div>
           </div>
         );
@@ -94,11 +95,13 @@ export function MilestoneReviewBlock({ team }) {
 export function SubmissionReviewCard({ team }) {
   const { setWorkspace, say } = useApp();
   const sub = team.submission || {};
+  const [feedback, setFeedback] = useState(sub.feedback || '');
+  const canReview = ['Missing', 'Submitted'].includes(sub.status || 'Missing');
   const review = async (decision) => {
     try {
       const u = await api(`/submissions/${team.id}/review`, {
         method: 'POST',
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, feedback }),
       });
       setWorkspace((prev) => ({
         ...prev,
@@ -121,12 +124,53 @@ export function SubmissionReviewCard({ team }) {
         <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)]">APK: {sub.apk ? 'Yes' : 'No'}</span>
         <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)]">AAB: {sub.aab ? 'Yes' : 'No'}</span>
         <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)]">Docs: {sub.docs ? 'Yes' : 'No'}</span>
+        {sub.githubCheck && (
+          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+            {sub.githubCheck.verified ? 'GitHub Verified' : sub.githubCheck.reason || 'Unverified'}
+          </span>
+        )}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => review('accept')}>Accept</Button>
-        <Button size="sm" variant="secondary" onClick={() => review('changes_requested')}>Request changes</Button>
-        <Button size="sm" variant="danger" onClick={() => review('reject')}>Reject</Button>
-      </div>
+      {(sub.apkFileId || sub.aabFileId || sub.docsFileId) && (
+        <div className="flex flex-wrap gap-1.5">
+          {sub.apkFileId && (
+            <DownloadProgressButton size="sm" variant="secondary" onDownload={(onP) => downloadFile(`/uploads/${sub.apkFileId}`, `${team.id}.apk`, onP)}>
+              <Download className="w-3 h-3" /> APK
+            </DownloadProgressButton>
+          )}
+          {sub.aabFileId && (
+            <DownloadProgressButton size="sm" variant="secondary" onDownload={(onP) => downloadFile(`/uploads/${sub.aabFileId}`, `${team.id}.aab`, onP)}>
+              <Download className="w-3 h-3" /> AAB
+            </DownloadProgressButton>
+          )}
+          {sub.docsFileId && (
+            <DownloadProgressButton size="sm" variant="secondary" onDownload={(onP) => downloadFile(`/uploads/${sub.docsFileId}`, `${team.id}-docs.pdf`, onP)}>
+              <Download className="w-3 h-3" /> Docs
+            </DownloadProgressButton>
+          )}
+        </div>
+      )}
+      {canReview ? (
+        <>
+          <input
+            value={feedback}
+            onChange={(e) => setFeedback(e.target.value)}
+            placeholder="Review feedback for the team (optional)"
+            className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-xs outline-none"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => review('accept')}>Accept</Button>
+            <Button size="sm" variant="secondary" onClick={() => review('changes_requested')}>Request changes</Button>
+            <Button size="sm" variant="danger" onClick={() => review('reject')}>Reject</Button>
+          </div>
+        </>
+      ) : (
+        <div className="text-xs text-[var(--mut)]">
+          {sub.status === 'Accepted'
+            ? 'Accepted (final).'
+            : `Reviewed (${sub.status}). Waiting for student resubmission before next review.`}
+          {sub.feedback ? ` Feedback: "${sub.feedback}"` : ''}
+        </div>
+      )}
     </Card>
   );
 }
@@ -144,7 +188,7 @@ export function MentorDashboard() {
 
   const [tmId, setTmId] = useState(teams[0]?.id || '');
   const [title, setTitle] = useState('');
-  const [due, setDue] = useState('2026-12-12');
+  const [due, setDue] = useState(() => new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10));
   const [ms, setMs] = useState('');
   const [asg, setAsg] = useState([]);
 
@@ -291,6 +335,7 @@ export function MentorDashboard() {
 export function MentorTeams() {
   const { user, workspace, setWorkspace, subView, setSubView, myMentor, myProblem, say } = useApp();
   const [viewMode, setViewMode] = useState('cards');
+  const [notes, setNotes] = useState({});
   const teams = workspace.teams.filter((t) => t.mentorId === user?.id);
 
   if (subView?.type === 'student') {
@@ -386,31 +431,52 @@ export function MentorTeams() {
 
           {tab === 'progress' && (
             <div className="divide-y divide-[var(--border)]">
-              {tks.length === 0 ? <EmptyState icon={Folder} title="No tasks to review" /> : tks.map((t) => (
-                <div key={t.id} className="flex items-center justify-between gap-2 py-2.5 flex-wrap">
-                  <div><b>{t.title} ({t.progress}%)</b><div><StatusPill status={t.status} /></div></div>
-                  <div className="flex gap-1.5">
-                    {['approve', 'request_changes', 'reject'].map((d) => (
-                      <Button
-                        key={d}
-                        size="sm"
-                        variant={d === 'approve' ? 'primary' : d === 'reject' ? 'danger' : 'secondary'}
-                        onClick={async () => {
-                          try {
-                            const u = await api(`/tasks/${t.id}/review`, { method: 'POST', body: JSON.stringify({ decision: d }) });
-                            setWorkspace((prev) => ({ ...prev, tasks: prev.tasks.map((x) => (x.id === t.id ? u : x)) }));
-                            say('Updated');
-                          } catch (err) {
-                            say(err.message, 'error');
-                          }
-                        }}
-                      >
-                        {d === 'approve' ? 'Approve' : d === 'reject' ? 'Reject' : 'Request changes'}
-                      </Button>
-                    ))}
+              {tks.length === 0 ? <EmptyState icon={Folder} title="No tasks to review" /> : tks.map((t) => {
+                const reviewable = t.status === 'Pending review';
+                return (
+                  <div key={t.id} className="py-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div><b>{t.title} ({t.progress}%)</b><div><StatusPill status={t.status} /></div></div>
+                      {reviewable ? (
+                        <div className="flex flex-wrap gap-1.5 items-center">
+                          <input
+                            value={notes[`task-${t.id}`] || ''}
+                            onChange={(e) => setNotes((p) => ({ ...p, [`task-${t.id}`]: e.target.value }))}
+                            placeholder="Comment (optional)"
+                            className="min-w-[140px] min-h-[34px] px-2.5 py-1 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-xs outline-none"
+                          />
+                          {['approve', 'request_changes', 'reject'].map((d) => (
+                            <Button
+                              key={d}
+                              size="sm"
+                              variant={d === 'approve' ? 'primary' : d === 'reject' ? 'danger' : 'secondary'}
+                              onClick={async () => {
+                                try {
+                                  const u = await api(`/tasks/${t.id}/review`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({ decision: d, comment: notes[`task-${t.id}`] || '' }),
+                                  });
+                                  setWorkspace((prev) => ({ ...prev, tasks: prev.tasks.map((x) => (x.id === t.id ? u : x)) }));
+                                  setNotes((p) => ({ ...p, [`task-${t.id}`]: '' }));
+                                  say('Updated');
+                                } catch (err) {
+                                  say(err.message, 'error');
+                                }
+                              }}
+                            >
+                              {d === 'approve' ? 'Approve' : d === 'reject' ? 'Reject' : 'Request changes'}
+                            </Button>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-[var(--mut)]">
+                          {t.status === 'Completed' ? 'Completed' : 'Awaiting student submission for review'}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -714,8 +780,10 @@ export function DeptHeadOverview() {
   const { user, workspace, setWorkspace, myMentor, exportCsv, say } = useApp();
   const dept = user?.dept || workspace.departments[0]?.id || 'IT';
   const teams = workspace.teams.filter((t) => t.dept === dept);
+  const teamIds = new Set(teams.map((t) => t.id));
   const mentors = workspace.mentors.filter((m) => m.dept === dept);
-  const escT = workspace.tickets.filter((t) => t.status === 'Escalated');
+  const mentorOptions = [...new Set((mentors.length ? mentors : workspace.mentors).map((m) => m.name))];
+  const escT = workspace.tickets.filter((t) => teamIds.has(t.teamId) && t.status === 'Escalated');
 
   return (
     <>
@@ -769,24 +837,23 @@ export function DeptHeadOverview() {
             escT.map((t) => (
               <div key={t.id} className="p-3 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-2">
                 <div><b>{t.id} · {t.title}</b><div className="text-xs text-[var(--mut)]">{t.desc}</div></div>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={async () => {
-                      const to = (mentors[0] || workspace.mentors[0])?.name;
-                      if (!to) return say('No mentor available', 'error');
-                      try {
-                        const u = await api(`/tickets/${t.id}/reassign`, { method: 'POST', body: JSON.stringify({ assignedTo: to }) });
-                        setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === t.id ? u : x)) }));
-                        say(`Reassigned to ${to}`);
-                      } catch (err) {
-                        say(err.message, 'error');
-                      }
-                    }}
-                  >
-                    Reassign
-                  </Button>
+                <div className="flex flex-wrap gap-2 items-center">
+                  {mentorOptions.length > 0 && (
+                    <FilterMenu
+                      label="Assign"
+                      value={t.assignedTo || mentorOptions[0]}
+                      options={mentorOptions}
+                      onSelect={async (to) => {
+                        try {
+                          const u = await api(`/tickets/${t.id}/reassign`, { method: 'POST', body: JSON.stringify({ assignedTo: to }) });
+                          setWorkspace((p) => ({ ...p, tickets: p.tickets.map((x) => (x.id === t.id ? u : x)) }));
+                          say(`Reassigned to ${to}`);
+                        } catch (err) {
+                          say(err.message, 'error');
+                        }
+                      }}
+                    />
+                  )}
                   <Button
                     size="sm"
                     onClick={async () => {
@@ -807,6 +874,46 @@ export function DeptHeadOverview() {
           )}
         </Card>
       </div>
+    </>
+  );
+}
+
+export function DeptHeadSubmissions() {
+  const { user, workspace } = useApp();
+  const dept = user?.dept || workspace.departments[0]?.id || 'IT';
+  const teams = workspace.teams.filter((t) => t.dept === dept);
+  return (
+    <>
+      <PageHeader title={`${dept} Submission Reviews`} stats={<StatCard icon={Upload} value={teams.length} label="Department teams" />} />
+      {teams.length === 0 ? (
+        <Card><EmptyState icon={Upload} title="No teams in department yet" /></Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {teams.map((t) => <SubmissionReviewCard key={t.id} team={t} />)}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function DeptHeadMonitoring() {
+  const { user, workspace } = useApp();
+  const dept = user?.dept || workspace.departments[0]?.id || 'IT';
+  const teams = workspace.teams.filter((t) => t.dept === dept);
+  const [teamId, setTeamId] = useState(teams[0]?.id || '');
+  const selTeam = teams.find((t) => t.id === teamId) || teams[0];
+  return (
+    <>
+      <PageHeader title={`${dept} Milestones`} stats={<StatCard icon={TrendingUp} value={teams.length} label="Department teams" />} />
+      <Card className="space-y-3">
+        <SelectField
+          label="Team"
+          value={selTeam?.id || ''}
+          onValueChange={setTeamId}
+          options={teams.map((t) => ({ v: t.id, t: `${t.id} · ${t.name}` }))}
+        />
+        {selTeam ? <MilestoneReviewBlock team={selTeam} /> : <EmptyState icon={Folder} title="No teams yet" />}
+      </Card>
     </>
   );
 }

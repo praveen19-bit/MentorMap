@@ -728,7 +728,7 @@ export function LandingAppShowcase() {
   const reduced = useReducedMotion();
 
   return (
-    <div className="glass-card rounded-3xl p-5 space-y-4">
+    <div className="glass-card rounded-3xl p-5 space-y-4 overflow-hidden">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--lime)] text-[#13171A] mb-1">
@@ -748,12 +748,13 @@ export function LandingAppShowcase() {
       </div>
 
       <motion.div
-        layout={!reduced}
+        initial={false}
+        animate={{ opacity: 1 }}
         transition={SPRING_SNAPPY}
         className={cn(
-          'rounded-2xl p-4 border transition-colors duration-300',
+          'rounded-2xl p-4 border transition-colors duration-300 overflow-hidden',
           liveView
-            ? 'bg-[var(--qb)] border-[var(--lime-deep)]/40'
+            ? 'bg-[var(--qb)] border-[var(--lime-deep)]/50'
             : 'bg-transparent border-dashed border-[var(--ink)]/35',
         )}
       >
@@ -772,25 +773,25 @@ export function LandingAppShowcase() {
               className={cn(
                 'p-3.5 rounded-xl border transition-colors',
                 liveView
-                  ? 'bg-[var(--surface-muted)] border-[var(--border)] shadow-xs'
+                  ? 'bg-white/85 dark:bg-black/25 border-[var(--border)] shadow-xs'
                   : 'bg-transparent border-dashed border-[var(--ink)]/30',
               )}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="font-semibold text-sm">{title}</div>
+                <div className="font-semibold text-sm text-[var(--ink)]">{title}</div>
                 {liveView && (
-                  <span className="text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                  <span className="text-xs font-bold tabular-nums text-[#14532d] dark:text-emerald-300">
                     {pct}%
                   </span>
                 )}
               </div>
-              <div className="text-xs text-[var(--mut)] mt-0.5">{sub}</div>
+              <div className="text-xs text-[var(--ink)]/75 mt-0.5">{sub}</div>
               {liveView && (
                 <div className="h-1.5 rounded-full bg-[var(--track)] overflow-hidden mt-2">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${pct}%` }}
-                    transition={{ duration: 0.55, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
+                    transition={reduced ? { duration: 0.01 } : { duration: 0.55, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
                     className="h-full bg-[var(--lime-deep)] rounded-full"
                   />
                 </div>

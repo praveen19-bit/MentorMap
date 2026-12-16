@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  AlertTriangle,
   BarChart3,
   Bell,
   Check,
+  Clock,
   Copy,
   Download,
   Eye,
@@ -12,10 +14,13 @@ import {
   Folder,
   Inbox,
   KeyRound,
+  Pencil,
   Plus,
   Search,
+  Send,
   Settings,
   Shield,
+  Trash2,
   TrendingUp,
   Upload,
   User,
@@ -59,7 +64,7 @@ import { MilestoneReviewBlock } from './MentorAndHodViews.jsx';
 import { ResourcesView } from './StudentViews.jsx';
 
 export function AdminOverview() {
-  const { workspace, go, exportCsv, setActivityOpen, say } = useApp();
+  const { workspace, hydrateWorkspace, go, exportCsv, setActivityOpen, say } = useApp();
   const [ov, setOv] = useState(null);
   const [err, setErr] = useState(false);
   const [chartCount, setChartCount] = useState(8);
@@ -441,6 +446,8 @@ export function AdminOverview() {
               try {
                 const d = await api('/admin/purge-demo-data', { method: 'POST' });
                 setPurgeResult(d);
+                await hydrateWorkspace();
+                load();
                 say(`Demo data cleaned up — ${d.total_deleted} item(s) removed`);
               } catch (err) {
                 say(err.message || 'Clean-up failed', 'error');
@@ -756,6 +763,30 @@ export function AdminUsers() {
   const [pwSaving, setPwSaving] = useState(false);
   const [resetInfo, setResetInfo] = useState(null);
 
+  const [resetReqs, setResetReqs] = useState([]);
+  const [editUser, setEditUser] = useState(null);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editDept, setEditDept] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+
+  const [delUser, setDelUser] = useState(null);
+  const [delSaving, setDelSaving] = useState(false);
+
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkRole, setBulkRole] = useState('All');
+  const [bulkDept, setBulkDept] = useState('All');
+  const [bulkYear, setBulkYear] = useState('All');
+  const [bulkPreview, setBulkPreview] = useState(null);
+  const [bulkResult, setBulkResult] = useState(null);
+  const [bulkLoading, setBulkLoading] = useState(false);
+
+  const loadResetReqs = () => {
+    api('/admin/password-reset-requests')
+      .then((d) => setResetReqs(d.items || []))
+      .catch(() => {});
+  };
+
   const load = (page = 1) => {
     setLoading(true);
     const params = new URLSearchParams({
@@ -768,6 +799,60 @@ export function AdminUsers() {
       .then((d) => setData({ items: d.items || [], total: d.total || 0, page: d.page || page }))
       .catch((e) => say(e.message || 'Could not load users', 'error'))
       .finally(() => setLoading(false));
+    loadResetReqs();
+  };
+
+  const downloadBulkCsv = (rows) => {
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['id', 'name', 'email', 'role', 'dept', 'temporary_password'].join(',');
+    const lines = rows.map((r) => [r.id, r.name, r.email, r.role, r.dept, r.temporary_password].map(esc).join(','));
+    const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bulk_password_reset_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const runBulkReset = async (dryRun) => {
+    setBulkLoading(true);
+    try {
+      const payload = {
+        role: bulkRole === 'All' ? null : bulkRole,
+        dept: bulkDept === 'All' ? null : bulkDept,
+        year: bulkYear === 'All' ? null : Number(bulkYear),
+        dry_run: dryRun,
+        limit: 100,
+        offset: 0,
+      };
+      if (dryRun) {
+        const res = await api('/admin/users/bulk-reset-password', { method: 'POST', body: JSON.stringify(payload) });
+        setBulkPreview(res);
+        setBulkResult(null);
+      } else {
+        let offset = 0;
+        let allReset = [];
+        let total = 0;
+        do {
+          const res = await api('/admin/users/bulk-reset-password', {
+            method: 'POST',
+            body: JSON.stringify({ ...payload, offset }),
+          });
+          total = res.total || 0;
+          allReset = allReset.concat(res.reset || []);
+          offset += 100;
+          if (!res.reset || res.reset.length === 0) break;
+        } while (allReset.length < total);
+        setBulkResult({ total: allReset.length, reset: allReset });
+        say(`Reset ${allReset.length} temporary password(s)`);
+        load(data.page);
+      }
+    } catch (err) {
+      say(err.message || 'Bulk reset failed', 'error');
+    } finally {
+      setBulkLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -793,8 +878,65 @@ export function AdminUsers() {
       <PageHeader
         title="User Accounts"
         stats={<StatCard icon={Users} value={loading && !data.total ? '…' : Number(data.total).toLocaleString()} label="Users" />}
-        actions={<Button onClick={() => setCreateOpen(true)}><Plus className="w-4 h-4" /> Create user</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setBulkPreview(null);
+                setBulkResult(null);
+                setBulkOpen(true);
+              }}
+            >
+              <KeyRound className="w-4 h-4" /> Bulk reset
+            </Button>
+            <Button onClick={() => setCreateOpen(true)}><Plus className="w-4 h-4" /> Create user</Button>
+          </div>
+        }
       />
+
+      {resetReqs.length > 0 && (
+        <Card className="mb-4 space-y-2 border-amber-300/60 bg-amber-50/40 dark:bg-amber-950/20">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <span>Pending password reset requests ({resetReqs.length})</span>
+            </div>
+            <Button size="sm" variant="secondary" onClick={loadResetReqs}>Refresh</Button>
+          </div>
+          <div className="divide-y divide-[var(--border)]">
+            {resetReqs.map((r, i) => (
+              <div key={`${r.identifier}-${i}`} className="py-2 flex items-center justify-between gap-2 flex-wrap text-xs">
+                <div className="min-w-0">
+                  <b>{r.user_name || r.identifier}</b>
+                  {r.user_id && <span className="text-[var(--mut)]"> · {r.user_id}</span>}
+                  {r.email && <span className="text-[var(--mut)]"> · {r.email}</span>}
+                  {r.requested_at && <span className="text-[var(--mut)]"> · {r.requested_at}</span>}
+                </div>
+                {r.user_id ? (
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      try {
+                        const res = await api(`/admin/users/${r.user_id}/reset-password`, { method: 'POST', body: JSON.stringify({}) });
+                        setResetInfo({ user: { id: r.user_id, name: r.user_name || r.identifier }, temporaryPassword: res.temporaryPassword });
+                        say(`Password reset for ${r.user_name || r.user_id}`);
+                        load(data.page);
+                      } catch (err) {
+                        say(err.message, 'error');
+                      }
+                    }}
+                  >
+                    Reset password
+                  </Button>
+                ) : (
+                  <span className="text-[var(--mut)]">Unknown identifier — follow up manually</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div className="flex items-center gap-2 px-3.5 min-h-[44px] rounded-full bg-[var(--surface)] border border-[var(--border)] flex-1 min-w-[200px]">
@@ -902,6 +1044,18 @@ export function AdminUsers() {
                           size="sm"
                           variant="secondary"
                           onClick={() => {
+                            setEditUser(u);
+                            setEditName(u.name || '');
+                            setEditEmail(u.email || '');
+                            setEditDept(u.dept || '');
+                          }}
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
                             setPwUser(u);
                             setNewPw('');
                             setRequireChange(false);
@@ -939,6 +1093,14 @@ export function AdminUsers() {
                           }}
                         >
                           {u.is_active ? 'Deactivate' : 'Activate'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          aria-label={`Delete ${u.name}`}
+                          onClick={() => setDelUser(u)}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </Button>
                       </div>
                     </td>
@@ -1085,6 +1247,141 @@ export function AdminUsers() {
             <Button type="submit">Create user</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={!!editUser}
+        onOpenChange={(o) => !o && setEditUser(null)}
+        title={`Edit user · ${editUser?.name || ''}`}
+        description={editUser ? `${editUser.id} · ${editUser.role}` : ''}
+      >
+        <form
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setEditSaving(true);
+            try {
+              await api(`/admin/users/${editUser.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ name: editName, email: editEmail, dept: editDept }),
+              });
+              say(`Updated ${editName}`);
+              setEditUser(null);
+              load(data.page);
+            } catch (err) {
+              say(err.message, 'error');
+            } finally {
+              setEditSaving(false);
+            }
+          }}
+        >
+          <Input label="Full name" value={editName} onChange={(e) => setEditName(e.target.value)} required />
+          <Input label="Username / Email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} required />
+          <SelectField
+            label="Department"
+            value={editDept}
+            onValueChange={setEditDept}
+            options={[{ v: '', t: 'None' }, ...workspace.departments.map((d) => ({ v: d.id, t: `${d.id} · ${d.name}` }))]}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setEditUser(null)}>Cancel</Button>
+            <Button type="submit" loading={editSaving}>Save changes</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={!!delUser}
+        onOpenChange={(o) => !o && setDelUser(null)}
+        title="Delete user account"
+        description={delUser ? `Permanently delete ${delUser.name} (${delUser.id}) and revoke all active sessions?` : ''}
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={() => setDelUser(null)}>Cancel</Button>
+          <Button
+            type="button"
+            variant="danger"
+            loading={delSaving}
+            onClick={async () => {
+              setDelSaving(true);
+              try {
+                await api(`/admin/users/${delUser.id}`, { method: 'DELETE' });
+                say(`Deleted ${delUser.name}`);
+                setDelUser(null);
+                load(data.page);
+              } catch (err) {
+                say(err.message, 'error');
+              } finally {
+                setDelSaving(false);
+              }
+            }}
+          >
+            Delete user
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={bulkOpen}
+        onOpenChange={setBulkOpen}
+        title="Bulk password reset"
+        description="Reset active non-admin accounts to their initial temporary password and require change on next sign-in."
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <SelectField
+              label="Role"
+              value={bulkRole}
+              onValueChange={(v) => { setBulkRole(v); setBulkPreview(null); }}
+              options={[
+                { v: 'All', t: 'All non-admins' },
+                { v: 'student', t: 'Students' },
+                { v: 'mentor', t: 'Mentors' },
+                { v: 'department_head', t: 'Department heads' },
+              ]}
+            />
+            <SelectField
+              label="Department"
+              value={bulkDept}
+              onValueChange={(v) => { setBulkDept(v); setBulkPreview(null); }}
+              options={[{ v: 'All', t: 'All depts' }, ...workspace.departments.map((d) => ({ v: d.id, t: d.id }))]}
+            />
+            <SelectField
+              label="Year"
+              value={bulkYear}
+              onValueChange={(v) => { setBulkYear(v); setBulkPreview(null); }}
+              options={[
+                { v: 'All', t: 'All years' },
+                { v: '1', t: 'Year 1' },
+                { v: '2', t: 'Year 2' },
+                { v: '3', t: 'Year 3' },
+                { v: '4', t: 'Year 4' },
+              ]}
+            />
+          </div>
+          {bulkPreview && (
+            <div className="p-3 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-xs">
+              Matched <b>{bulkPreview.matched}</b> active account(s) (skipped {bulkPreview.skipped?.admin || 0} admin, {bulkPreview.skipped?.inactive || 0} inactive).
+            </div>
+          )}
+          {bulkResult && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs flex items-center justify-between gap-2 flex-wrap">
+              <span>Reset <b>{bulkResult.total}</b> password(s). Download the CSV before closing — temporary passwords are shown once.</span>
+              <Button size="sm" onClick={() => downloadBulkCsv(bulkResult.reset)}>
+                <Download className="w-3.5 h-3.5" /> Download CSV
+              </Button>
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setBulkOpen(false)}>Close</Button>
+            <Button type="button" variant="secondary" loading={bulkLoading} onClick={() => runBulkReset(true)}>
+              Preview count
+            </Button>
+            <Button type="button" variant="danger" loading={bulkLoading} onClick={() => runBulkReset(false)}>
+              Reset passwords
+            </Button>
+          </div>
+        </div>
       </Modal>
     </>
   );
@@ -1238,12 +1535,14 @@ export function AdminTeams() {
         ...freeStudents.filter((s) => eAddIds.includes(s.id)),
       ]
     : [];
+  const editPool = [
+    ...editExistingMembers.filter((m) => eRemoveIds.includes(m.id)),
+    ...freeStudents.filter((s) => !eAddIds.includes(s.id)),
+  ];
   const editCandidateStudents = (
     eStuQ.trim()
-      ? freeStudents.filter(
-          (s) => !eAddIds.includes(s.id) && `${s.name} ${s.id} ${s.dept}`.toLowerCase().includes(eStuQ.trim().toLowerCase()),
-        )
-      : freeStudents.filter((s) => !eAddIds.includes(s.id))
+      ? editPool.filter((s) => `${s.name} ${s.id} ${s.dept}`.toLowerCase().includes(eStuQ.trim().toLowerCase()))
+      : editPool
   ).slice(0, 20);
 
   return (
@@ -1525,7 +1824,7 @@ export function AdminTeams() {
                 })}
               </div>
             )}
-            {freeStudents.length > 0 && editDraftMembers.length < (workspace.settings?.teamSize || 4) && (
+            {(freeStudents.length > 0 || eRemoveIds.length > 0) && editDraftMembers.length < (workspace.settings?.teamSize || 4) && (
               <div className="pt-2 border-t border-[var(--border)] space-y-2">
                 <Input
                   value={eStuQ}
@@ -1580,14 +1879,22 @@ export function AdminProblems() {
   const [open, setOpen] = useState(false);
 
   const [title, setTitle] = useState('');
+  const [context, setContext] = useState('');
   const [problem, setProblem] = useState('');
   const [target, setTarget] = useState('');
+  const [solution, setSolution] = useState('');
+  const [outcome, setOutcome] = useState('');
+  const [features, setFeatures] = useState('');
 
   const openModal = (p = null) => {
     setEditItem(p);
     setTitle(p?.title || '');
+    setContext(p?.context || '');
     setProblem(p?.problem || '');
     setTarget(p?.target || '');
+    setSolution(p?.solution || '');
+    setOutcome(p?.outcome || '');
+    setFeatures(p?.features || '');
     setOpen(true);
   };
 
@@ -1611,8 +1918,12 @@ export function AdminProblems() {
                   <Button size="sm" variant="secondary" onClick={() => openModal(p)}>Edit</Button>
                 </div>
               </div>
+              {p.context && <p className="text-xs text-[var(--mut)]">{p.context}</p>}
               <p className="text-xs text-[var(--mut)]">{p.problem}</p>
               <div className="text-xs">Target: {p.target}</div>
+              {p.solution && <div className="text-xs text-[var(--mut)]">Solution: {p.solution}</div>}
+              {p.outcome && <div className="text-xs text-[var(--mut)]">Outcome: {p.outcome}</div>}
+              {p.features && <div className="text-xs text-[var(--mut)]">Features: {p.features}</div>}
             </Card>
           ))}
         </div>
@@ -1623,9 +1934,10 @@ export function AdminProblems() {
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
+            const payload = { title, context, problem, target, solution, outcome, features };
             try {
-              if (editItem) await api(`/problems/${editItem.id}`, { method: 'PATCH', body: JSON.stringify({ title, problem, target }) });
-              else await api('/problems', { method: 'POST', body: JSON.stringify({ title, problem, target }) });
+              if (editItem) await api(`/problems/${editItem.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+              else await api('/problems', { method: 'POST', body: JSON.stringify(payload) });
               await hydrateWorkspace();
               setOpen(false);
               say('Saved');
@@ -1635,8 +1947,12 @@ export function AdminProblems() {
           }}
         >
           <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+          <Textarea label="Context" value={context} onChange={(e) => setContext(e.target.value)} placeholder="Domain background or campus scenario" />
           <Textarea label="Problem" value={problem} onChange={(e) => setProblem(e.target.value)} required />
           <Input label="Target users" value={target} onChange={(e) => setTarget(e.target.value)} />
+          <Textarea label="Expected solution" value={solution} onChange={(e) => setSolution(e.target.value)} />
+          <Textarea label="Expected outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)} />
+          <Textarea label="Key features" value={features} onChange={(e) => setFeatures(e.target.value)} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
             <Button type="submit">Save</Button>
@@ -1651,6 +1967,21 @@ export function AdminMonitoring() {
   const { workspace, setWorkspace, say } = useApp();
   const [teamId, setTeamId] = useState(workspace.teams.find(isAtRisk)?.id || workspace.teams[0]?.id || '');
   const [weightsSaved, setWeightsSaved] = useState(false);
+  const [remData, setRemData] = useState(null);
+  const [sendingRem, setSendingRem] = useState(false);
+  const [slaData, setSlaData] = useState(null);
+  const [workloadData, setWorkloadData] = useState(null);
+
+  const loadMonitoringData = () => {
+    api('/admin/reminders').then(setRemData).catch(() => {});
+    api('/admin/analytics/sla').then(setSlaData).catch(() => {});
+    api('/admin/analytics/mentor-workload').then(setWorkloadData).catch(() => {});
+  };
+
+  useEffect(() => {
+    loadMonitoringData();
+  }, []);
+
   const selTeam = workspace.teams.find((t) => t.id === teamId) || workspace.teams[0];
   const weightSum = workspace.milestones.reduce((a, b) => a + Number(b.weight || 0), 0);
 
@@ -1719,6 +2050,110 @@ export function AdminMonitoring() {
           />
           {selTeam ? <MilestoneReviewBlock team={selTeam} /> : <EmptyState icon={Folder} title="No teams yet" />}
         </Card>
+
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 className="font-semibold text-base flex items-center gap-2">
+                <Bell className="w-4 h-4" /> At-risk reminders
+              </h2>
+              <p className="text-xs text-[var(--mut)]">
+                {remData
+                  ? `${remData.total} pending · thresholds: ${remData.thresholds?.no_update_days ?? 7}d idle / ${remData.thresholds?.submission_deadline_days ?? 7}d deadline · email ${remData.email_configured ? 'enabled' : 'in-app only'}`
+                  : 'Loading reminder queue…'}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={loadMonitoringData}>Refresh</Button>
+              <Button
+                size="sm"
+                loading={sendingRem}
+                disabled={!remData || remData.total === 0}
+                onClick={async () => {
+                  setSendingRem(true);
+                  try {
+                    const res = await api('/admin/reminders/send', { method: 'POST' });
+                    say(`Sent ${res.notifications_created} in-app notification(s)${res.email_configured ? ` & ${res.emails_sent} email(s)` : ''}`);
+                  } catch (err) {
+                    say(err.message || 'Could not send reminders', 'error');
+                  } finally {
+                    setSendingRem(false);
+                  }
+                }}
+              >
+                <Send className="w-3.5 h-3.5" /> Send reminders
+              </Button>
+            </div>
+          </div>
+          {remData && remData.items?.length > 0 ? (
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {remData.items.slice(0, 25).map((r) => (
+                <div key={r.id} className="p-2.5 rounded-xl bg-[var(--surface-muted)] flex items-center justify-between gap-2 text-xs flex-wrap">
+                  <div className="min-w-0">
+                    <b>{r.teamId} · {r.teamName}</b> ({r.dept})
+                    <div className="text-[var(--mut)]">{r.message}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--surface)] border border-[var(--border)]">
+                    {r.mentorName ? `Mentor: ${r.mentorName}` : 'No mentor assigned'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-xs text-[var(--mut)]">No pending at-risk reminders.</div>
+          )}
+        </Card>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold text-base flex items-center gap-2"><Clock className="w-4 h-4" /> Ticket SLA analytics</h2>
+              {slaData?.targets && (
+                <span className="text-xs text-[var(--mut)]">
+                  Target: {slaData.targets.first_response_hours}h resp · {slaData.targets.resolution_hours}h res
+                </span>
+              )}
+            </div>
+            {slaData?.summary ? (
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="p-3 rounded-xl bg-[var(--surface-muted)]">
+                  <div className="text-[var(--mut)]">Avg first response</div>
+                  <b className="text-base tabular-nums">{slaData.summary.avg_first_response_hours ?? '—'}h</b>
+                  <div className="text-[var(--mut)] mt-0.5">{slaData.summary.within_response_sla}/{slaData.summary.measured_response} within SLA</div>
+                </div>
+                <div className="p-3 rounded-xl bg-[var(--surface-muted)]">
+                  <div className="text-[var(--mut)]">Avg resolution</div>
+                  <b className="text-base tabular-nums">{slaData.summary.avg_resolution_hours ?? '—'}h</b>
+                  <div className="text-[var(--mut)] mt-0.5">{slaData.summary.within_resolution_sla}/{slaData.summary.measured_resolution} within SLA</div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-[var(--mut)]">Loading SLA metrics…</div>
+            )}
+          </Card>
+
+          <Card className="space-y-3">
+            <h2 className="font-semibold text-base">Mentor workload</h2>
+            {workloadData?.items?.length ? (
+              <div className="space-y-2 max-h-56 overflow-y-auto">
+                {workloadData.items.slice(0, 10).map((w) => (
+                  <div key={w.id} className="p-2.5 rounded-xl bg-[var(--surface-muted)] flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0 truncate">
+                      <b>{w.name}</b> <span className="text-[var(--mut)]">({w.dept})</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                      <span>{w.teams}{w.max_teams ? `/${w.max_teams}` : ''} teams</span>
+                      <span>{w.open_tickets} open</span>
+                      <span className={w.overdue_tasks > 0 ? 'text-rose-600 font-semibold' : ''}>{w.overdue_tasks} overdue</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-[var(--mut)]">Loading mentor workload…</div>
+            )}
+          </Card>
+        </div>
       </div>
     </>
   );
@@ -2009,7 +2444,7 @@ export function AdminContent() {
 }
 
 export function UploadsView() {
-  const { workspace, say } = useApp();
+  const { workspace, say, scheduleDelete } = useApp();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -2028,24 +2463,10 @@ export function UploadsView() {
   const deleteUploadWithUndo = (u) => {
     const snapshot = items;
     setItems((prev) => prev.filter((x) => x.id !== u.id));
-    let undone = false;
-    const timer = setTimeout(async () => {
-      if (undone) return;
-      try {
-        await api(`/uploads/${u.id}`, { method: 'DELETE' });
-      } catch (err) {
-        setItems(snapshot);
-        say(err.message || 'Delete failed', 'error');
-      }
-    }, 4500);
-
-    say(`Moved "${u.filename || 'file'}" to trash`, 'info', {
-      durationMs: 4500,
-      onUndo: () => {
-        undone = true;
-        clearTimeout(timer);
-        setItems(snapshot);
-      },
+    scheduleDelete({
+      label: `Moved "${u.filename || 'file'}" to trash`,
+      runDelete: () => api(`/uploads/${u.id}`, { method: 'DELETE' }),
+      onRestore: () => setItems(snapshot),
     });
   };
 
@@ -2323,7 +2744,7 @@ export function AdminSettings() {
                 variant="danger"
                 onClick={async () => {
                   try {
-                    await api('/admin/restore', { method: 'POST', body: JSON.stringify(restoreSnap) });
+                    await api('/admin/restore', { method: 'POST', body: JSON.stringify({ snapshot: restoreSnap, confirm: true }) });
                     await hydrateWorkspace();
                     setRestoreSnap(null);
                     setRestoreName('');
