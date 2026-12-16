@@ -95,8 +95,9 @@ export function MilestoneReviewBlock({ team }) {
 export function SubmissionReviewCard({ team }) {
   const { setWorkspace, say } = useApp();
   const sub = team.submission || {};
+  const status = sub.status || 'Missing';
   const [feedback, setFeedback] = useState(sub.feedback || '');
-  const canReview = ['Missing', 'Submitted'].includes(sub.status || 'Missing');
+  const canReview = status === 'Submitted';
   const review = async (decision) => {
     try {
       const u = await api(`/submissions/${team.id}/review`, {
@@ -116,7 +117,7 @@ export function SubmissionReviewCard({ team }) {
     <Card className="space-y-3">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <b className="text-sm">{team.id} · {team.name}</b>
-        <StatusPill status={sub.status || 'Missing'} />
+        <StatusPill status={status} />
       </div>
       <div className="text-xs text-[var(--mut)] truncate">{sub.githubUrl || 'No repository URL'}</div>
       <div className="flex flex-wrap gap-1.5 text-xs">
@@ -125,7 +126,7 @@ export function SubmissionReviewCard({ team }) {
         <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)]">AAB: {sub.aab ? 'Yes' : 'No'}</span>
         <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)]">Docs: {sub.docs ? 'Yes' : 'No'}</span>
         {sub.githubCheck && (
-          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-600/40 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40">
             {sub.githubCheck.verified ? 'GitHub Verified' : sub.githubCheck.reason || 'Unverified'}
           </span>
         )}
@@ -163,11 +164,13 @@ export function SubmissionReviewCard({ team }) {
             <Button size="sm" variant="danger" onClick={() => review('reject')}>Reject</Button>
           </div>
         </>
+      ) : status === 'Missing' ? (
+        <div className="text-xs text-[var(--mut)]">Waiting for student submission.</div>
       ) : (
         <div className="text-xs text-[var(--mut)]">
-          {sub.status === 'Accepted'
+          {status === 'Accepted'
             ? 'Accepted (final).'
-            : `Reviewed (${sub.status}). Waiting for student resubmission before next review.`}
+            : `Reviewed (${status}). Waiting for student resubmission before next review.`}
           {sub.feedback ? ` Feedback: "${sub.feedback}"` : ''}
         </div>
       )}
@@ -777,20 +780,105 @@ export function MentorTickets() {
   );
 }
 
+function SubmissionsReviewSection({ title, teams, emptyTitle, statLabel, layoutGroupId }) {
+  const { hydrateWorkspace, say } = useApp();
+  const [filter, setFilter] = useState('Submitted');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const statusOf = (t) => t.submission?.status || 'Missing';
+  const submittedCount = teams.filter((t) => statusOf(t) === 'Submitted').length;
+  const missingCount = teams.filter((t) => statusOf(t) === 'Missing').length;
+  const reviewedCount = teams.filter((t) => ['Accepted', 'Changes requested', 'Rejected'].includes(statusOf(t))).length;
+
+  const filtered = teams.filter((t) => {
+    const st = statusOf(t);
+    if (filter === 'Submitted') return st === 'Submitted';
+    if (filter === 'Missing') return st === 'Missing';
+    if (filter === 'Reviewed') return ['Accepted', 'Changes requested', 'Rejected'].includes(st);
+    return true;
+  });
+
+  const refreshSubmissions = async () => {
+    setRefreshing(true);
+    try {
+      await hydrateWorkspace();
+      say('Submissions refreshed');
+    } catch (err) {
+      say(err.message || 'Could not refresh submissions', 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={title}
+        stats={<StatCard icon={Upload} value={submittedCount} label="Ready for review" />}
+        actions={
+          <Button variant="secondary" size="sm" onClick={refreshSubmissions} disabled={refreshing}>
+            <RefreshCw className={cn('w-4 h-4', refreshing && 'animate-spin')} /> Refresh
+          </Button>
+        }
+      />
+      {teams.length === 0 ? (
+        <Card><EmptyState icon={Upload} title={emptyTitle} /></Card>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <SegmentedTabs
+              layoutGroupId={layoutGroupId}
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { v: 'Submitted', t: `Submitted (${submittedCount})` },
+                { v: 'Missing', t: `Missing (${missingCount})` },
+                { v: 'Reviewed', t: `Reviewed (${reviewedCount})` },
+                { v: 'All', t: `All ${statLabel} (${teams.length})` },
+              ]}
+            />
+          </div>
+          {filtered.length === 0 ? (
+            <Card>
+              <EmptyState
+                icon={Upload}
+                title={filter === 'Submitted' ? 'No submissions waiting for review' : `No teams in "${filter}"`}
+                description={
+                  filter === 'Submitted'
+                    ? 'Teams will appear here as soon as students submit their repository, APK/AAB, or documentation.'
+                    : undefined
+                }
+                action={
+                  filter === 'Submitted' && missingCount > 0 ? (
+                    <Button size="sm" variant="secondary" onClick={() => setFilter('Missing')}>
+                      View missing ({missingCount})
+                    </Button>
+                  ) : null
+                }
+              />
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filtered.map((t) => <SubmissionReviewCard key={t.id} team={t} />)}
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 export function MentorSubmissions() {
   const { user, workspace } = useApp();
   const teams = workspace.teams.filter((t) => t.mentorId === user?.id);
   return (
-    <>
-      <PageHeader title="Submission Reviews" stats={<StatCard icon={Upload} value={teams.length} label="Teams" />} />
-      {teams.length === 0 ? (
-        <Card><EmptyState icon={Upload} title="No teams assigned yet" /></Card>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {teams.map((t) => <SubmissionReviewCard key={t.id} team={t} />)}
-        </div>
-      )}
-    </>
+    <SubmissionsReviewSection
+      title="Submission Reviews"
+      teams={teams}
+      emptyTitle="No teams assigned yet"
+      statLabel="teams"
+      layoutGroupId="mentorSubFilter"
+    />
   );
 }
 
@@ -919,16 +1007,13 @@ export function DeptHeadSubmissions() {
   const dept = user?.dept || workspace.departments[0]?.id || 'IT';
   const teams = workspace.teams.filter((t) => t.dept === dept);
   return (
-    <>
-      <PageHeader title={`${dept} Submission Reviews`} stats={<StatCard icon={Upload} value={teams.length} label="Department teams" />} />
-      {teams.length === 0 ? (
-        <Card><EmptyState icon={Upload} title="No teams in department yet" /></Card>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {teams.map((t) => <SubmissionReviewCard key={t.id} team={t} />)}
-        </div>
-      )}
-    </>
+    <SubmissionsReviewSection
+      title={`${dept} Submission Reviews`}
+      teams={teams}
+      emptyTitle="No teams in department yet"
+      statLabel="teams"
+      layoutGroupId="hodSubFilter"
+    />
   );
 }
 
